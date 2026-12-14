@@ -29,6 +29,9 @@ export default [
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       "@typescript-eslint/consistent-type-imports": "warn",
       "no-console": ["warn", { allow: ["warn", "error"] }],
+      // TypeScript already reports undefined names; this rule does not know
+      // browser or Node globals and only produces false positives here.
+      "no-undef": "off",
     },
   },
 ];

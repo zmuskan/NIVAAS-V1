@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from elt.sources.osm.mapping import map_osm_category
+from elt.sources.osm.mapping import map_osm_category, source_category
 from elt.sources.osm.models import (
     AmenityRecord,
     SUPPORTED_OSM_TYPES,
@@ -22,6 +22,15 @@ def _extract_coordinates(
         latitude = center.get("lat")
         longitude = center.get("lon")
 
+        # `out geom` returns bounds instead of a center
+        if latitude is None and isinstance(element.get("bounds"), dict):
+            b = element["bounds"]
+            try:
+                latitude = (float(b["minlat"]) + float(b["maxlat"])) / 2
+                longitude = (float(b["minlon"]) + float(b["maxlon"])) / 2
+            except (KeyError, TypeError, ValueError):
+                return None
+
     if latitude is None or longitude is None:
         return None
 
@@ -38,6 +47,42 @@ def _extract_coordinates(
         return None
 
     return latitude, longitude
+
+
+def _ring(points: Any) -> list[list[float]] | None:
+    if not isinstance(points, list) or len(points) < 4:
+        return None
+    try:
+        ring = [[float(p["lon"]), float(p["lat"])] for p in points]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if ring[0] != ring[-1]:
+        return None  # open way: a line, not an area
+    return ring
+
+
+def extract_footprint(element: dict[str, Any]) -> dict[str, Any] | None:
+    """GeoJSON MultiPolygon of the closed outer rings in an `out geom` element.
+
+    Ways contribute their own ring; relations contribute closed ``outer``
+    members. Outer rings split across several member ways are not stitched
+    together, so such relations get no footprint and fall back to their
+    point (recorded, not guessed).
+    """
+    polygons: list[list[list[list[float]]]] = []
+    if element.get("type") == "way":
+        ring = _ring(element.get("geometry"))
+        if ring:
+            polygons.append([ring])
+    elif element.get("type") == "relation":
+        for member in element.get("members") or []:
+            if member.get("type") == "way" and member.get("role") in ("outer", ""):
+                ring = _ring(member.get("geometry"))
+                if ring:
+                    polygons.append([ring])
+    if not polygons:
+        return None
+    return {"type": "MultiPolygon", "coordinates": polygons}
 
 
 def _build_address(tags: dict[str, Any]) -> str | None:
@@ -69,7 +114,17 @@ def _build_address(tags: dict[str, Any]) -> str | None:
 
 def normalize_element(
     element: dict[str, Any],
+    *,
+    expected_type: str | None = None,
+    bbox: tuple[float, float, float, float] | None = None,
 ) -> AmenityRecord | None:
+    """Convert one Overpass element into an AmenityRecord, or None to skip it.
+
+    ``expected_type``: the category the query asked for; elements whose tags
+    map to a different category are skipped here (they are ingested by their
+    own category's query), which keeps each OSM object in exactly one type.
+    ``bbox``: (south, west, north, east); points outside are rejected.
+    """
     osm_type = element.get("type")
 
     if osm_type not in SUPPORTED_OSM_TYPES:
@@ -104,6 +159,9 @@ def normalize_element(
     if amenity_type is None:
         return None
 
+    if expected_type is not None and amenity_type != expected_type:
+        return None
+
     coordinates = _extract_coordinates(element)
 
     if coordinates is None:
@@ -111,20 +169,25 @@ def normalize_element(
 
     latitude, longitude = coordinates
 
-    # core.amenity.name is NOT NULL.
-    # OSM objects are sometimes unnamed, so use a deterministic fallback.
-    name = tags.get("name")
+    if bbox is not None:
+        south, west, north, east = bbox
+        if not (south <= latitude <= north and west <= longitude <= east):
+            return None
 
-    if not name or not name.strip():
-        name = f"Unnamed {amenity_type.replace('_', ' ')}"
+    # Unnamed objects stay unnamed: a placeholder name would make unrelated
+    # unnamed objects look like duplicates of each other.
+    name = tags.get("name") or tags.get("name:en")
+    name = name.strip()[:255] if name and name.strip() else None
 
     return AmenityRecord(
         osm_type=osm_type,
         osm_id=osm_id,
-        name=name.strip()[:255],
+        name=name,
         amenity_type=amenity_type,
         latitude=latitude,
         longitude=longitude,
         address=_build_address(tags),
         tags=tags,
+        source_category=source_category(tags),
+        footprint=extract_footprint(element),
     )

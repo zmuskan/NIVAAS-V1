@@ -1,0 +1,318 @@
+{
+  "generated_at": "2026-12-13T11:18:33+00:00",
+  "localities": {
+    "total": 1122,
+    "scored": 183,
+    "with_boundary": 243,
+    "invalid_boundary": 6,
+    "scored_with_boundary": 0
+  },
+  "duplicate_locality_names": 14,
+  "scored_name_variants": 1,
+  "admin_wards": {
+    "wards": 243,
+    "valid": 243,
+    "area_sqkm": "716.3"
+  },
+  "anchors_by_status": {
+    "ambiguous": 7,
+    "corridor": 1,
+    "resolved": 113,
+    "unresolved": 62
+  },
+  "anchors_by_confidence": {
+    "high": 89,
+    "low": 10,
+    "medium": 14
+  },
+  "anchor_geometry": {
+    "with_point": 120,
+    "with_polygon": 62,
+    "valid_polygon": 62,
+    "ward_corroborated": 36
+  },
+  "anchors_inside_city_wards": 105,
+  "amenities": {
+    "metro_station": {
+      "rows_total": 88,
+      "current": 88,
+      "stale": 0,
+      "named": 88,
+      "with_footprint": 0,
+      "distinct_facilities": 88,
+      "duplicate_pct": 0.0,
+      "named_pct": 100.0,
+      "osm_snapshot": "2026-12-12T23:39:59Z",
+      "last_attempt": "completed"
+    },
+    "bus_stop": {
+      "rows_total": 3617,
+      "current": 3617,
+      "stale": 0,
+      "named": 3537,
+      "with_footprint": 0,
+      "distinct_facilities": 3001,
+      "duplicate_pct": 17.03,
+      "named_pct": 97.8,
+      "osm_snapshot": "2026-12-12T23:40:58Z",
+      "last_attempt": "completed"
+    },
+    "hospital": {
+      "rows_total": 1140,
+      "current": 1140,
+      "stale": 0,
+      "named": 1124,
+      "with_footprint": 0,
+      "distinct_facilities": 1132,
+      "duplicate_pct": 0.7,
+      "named_pct": 98.6,
+      "osm_snapshot": "2026-12-12T23:40:58Z",
+      "last_attempt": "completed"
+    },
+    "clinic": {
+      "rows_total": 1149,
+      "current": 1149,
+      "stale": 0,
+      "named": 1131,
+      "with_footprint": 0,
+      "distinct_facilities": 1142,
+      "duplicate_pct": 0.61,
+      "named_pct": 98.4,
+      "osm_snapshot": "2026-12-12T23:45:03Z",
+      "last_attempt": "completed"
+    },
+    "pharmacy": {
+      "rows_total": 1030,
+      "current": 1030,
+      "stale": 0,
+      "named": 964,
+      "with_footprint": 0,
+      "distinct_facilities": 1025,
+      "duplicate_pct": 0.49,
+      "named_pct": 93.6,
+      "osm_snapshot": "2026-12-12T23:46:08Z",
+      "last_attempt": "completed"
+    },
+    "school": {
+      "rows_total": 1790,
+      "current": 1790,
+      "stale": 0,
+      "named": 1449,
+      "with_footprint": 0,
+      "distinct_facilities": 1775,
+      "duplicate_pct": 0.84,
+      "named_pct": 80.9,
+      "osm_snapshot": "2026-12-12T23:48:14Z",
+      "last_attempt": "completed"
+    },
+    "college": {
+      "rows_total": 647,
+      "current": 647,
+      "stale": 0,
+      "named": 604,
+      "with_footprint": 0,
+      "distinct_facilities": 643,
+      "duplicate_pct": 0.62,
+      "named_pct": 93.4,
+      "osm_snapshot": "2026-12-12T23:49:04Z",
+      "last_attempt": "completed"
+    },
+    "restaurant": {
+      "rows_total": 6453,
+      "current": 6453,
+      "stale": 0,
+      "named": 6333,
+      "with_footprint": 0,
+      "distinct_facilities": 6412,
+      "duplicate_pct": 0.64,
+      "named_pct": 98.1,
+      "osm_snapshot": "2026-12-12T23:49:04Z",
+      "last_attempt": "completed"
+    },
+    "park": {
+      "rows_total": 2959,
+      "current": 2959,
+      "stale": 0,
+      "named": 652,
+      "with_footprint": 2846,
+      "distinct_facilities": 2957,
+      "duplicate_pct": 0.07,
+      "named_pct": 22.0,
+      "osm_snapshot": "2026-12-12T23:51:20Z",
+      "last_attempt": "completed"
+    },
+    "supermarket": {
+      "rows_total": 1516,
+      "current": 1516,
+      "stale": 0,
+      "named": 1344,
+      "with_footprint": 0,
+      "distinct_facilities": 1511,
+      "duplicate_pct": 0.33,
+      "named_pct": 88.7,
+      "osm_snapshot": "2026-12-12T23:51:20Z",
+      "last_attempt": "completed"
+    },
+    "gym": {
+      "rows_total": 262,
+      "current": 262,
+      "stale": 0,
+      "named": 244,
+      "with_footprint": 0,
+      "distinct_facilities": 261,
+      "duplicate_pct": 0.38,
+      "named_pct": 93.1,
+      "osm_snapshot": "2026-12-12T23:52:18Z",
+      "last_attempt": "completed"
+    }
+  },
+  "legacy_amenity_rows": {
+    "metro": 128
+  },
+  "feature_status": {
+    "metro_stations_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 29,
+      "outside_coverage": 3,
+      "zero_in_source": 71
+    },
+    "nearest_metro_station_m": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 97,
+      "outside_coverage": 6
+    },
+    "bus_stops_500m": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 85,
+      "outside_coverage": 3,
+      "zero_in_source": 15
+    },
+    "hospitals_2km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 98,
+      "outside_coverage": 3,
+      "zero_in_source": 2
+    },
+    "nearest_hospital_m": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 100,
+      "outside_coverage": 3
+    },
+    "clinics_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 87,
+      "outside_coverage": 3,
+      "zero_in_source": 13
+    },
+    "pharmacies_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 89,
+      "outside_coverage": 3,
+      "zero_in_source": 11
+    },
+    "nearest_pharmacy_m": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 99,
+      "outside_coverage": 4
+    },
+    "schools_2km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 100,
+      "outside_coverage": 3
+    },
+    "colleges_2km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 95,
+      "outside_coverage": 3,
+      "zero_in_source": 5
+    },
+    "restaurants_500m": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 88,
+      "outside_coverage": 3,
+      "zero_in_source": 12
+    },
+    "restaurants_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 97,
+      "outside_coverage": 3,
+      "zero_in_source": 3
+    },
+    "parks_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 99,
+      "outside_coverage": 3,
+      "zero_in_source": 1
+    },
+    "parks_2km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 99,
+      "outside_coverage": 3,
+      "zero_in_source": 1
+    },
+    "nearest_park_m": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 99,
+      "outside_coverage": 4
+    },
+    "supermarkets_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 92,
+      "outside_coverage": 3,
+      "zero_in_source": 8
+    },
+    "gyms_1km": {
+      "low_confidence_anchor": 10,
+      "missing_anchor": 70,
+      "ok": 68,
+      "outside_coverage": 3,
+      "zero_in_source": 32
+    }
+  },
+  "feature_totals": {
+    "pairs": 3111,
+    "with_value_pct": 54.5,
+    "missing_pct": 45.5,
+    "ingestion_failed": 0,
+    "zero_in_source": 174
+  },
+  "stale_features": 0,
+  "localities_all_access_features": 97,
+  "listings": {
+    "listings": 500,
+    "staged": 23540,
+    "localities_5plus": 26,
+    "localities_single": 89,
+    "properties_zero_coords": 460
+  },
+  "pipeline_runs": [
+    {
+      "pipeline": "locality_anchor_resolution",
+      "status": "completed",
+      "started_at": "2026-12-13 00:06:58.873333+00",
+      "duration_s": 5.531
+    },
+    {
+      "pipeline": "osm_bengaluru_amenity_ingestion",
+      "status": "completed",
+      "started_at": "2026-12-12 23:34:04.724216+00",
+      "duration_s": 1165.187
+    }
+  ]
+}

@@ -1,0 +1,307 @@
+{
+  "run_at": "20261212T225111Z",
+  "config": {
+    "provider": "none",
+    "model": null,
+    "iterations": 20,
+    "warmup": 2,
+    "context_format": "compact",
+    "knowledge_retriever": "bm25"
+  },
+  "environment": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "postgres": "PostgreSQL 17.5 (Debian 17.5-1.pgdg110+1)",
+    "commit": "b65e471"
+  },
+  "pipeline": {
+    "counters": {
+      "requests": 260,
+      "failed": 0,
+      "retrieval_failures": 0,
+      "llm_calls": 0,
+      "llm_timeouts": 0,
+      "llm_errors": 0,
+      "validation_failures": 0,
+      "fallback_answers": 0
+    },
+    "rates": {
+      "failure_rate": 0.0,
+      "retrieval_failure_rate": 0.0,
+      "llm_timeout_rate": 0.0,
+      "validation_failure_rate": 0.0
+    },
+    "end_to_end": {
+      "count": 260,
+      "avg_ms": 9.65,
+      "p50_ms": 9.524,
+      "p95_ms": 20.311,
+      "max_ms": 30.769
+    },
+    "retrieval_total": {
+      "count": 260,
+      "avg_ms": 5.398,
+      "p50_ms": 4.723,
+      "p95_ms": 14.364,
+      "max_ms": 24.444
+    },
+    "generation_total": {
+      "count": 260,
+      "avg_ms": 0.001,
+      "p50_ms": 0.001,
+      "p95_ms": 0.001,
+      "max_ms": 0.002
+    },
+    "stages": {
+      "context_assembly": {
+        "count": 260,
+        "avg_ms": 0.096,
+        "p50_ms": 0.079,
+        "p95_ms": 0.176,
+        "max_ms": 0.701
+      },
+      "generation": {
+        "count": 260,
+        "avg_ms": 0.001,
+        "p50_ms": 0.001,
+        "p95_ms": 0.001,
+        "max_ms": 0.002
+      },
+      "input_validation": {
+        "count": 260,
+        "avg_ms": 0.026,
+        "p50_ms": 0.024,
+        "p95_ms": 0.038,
+        "max_ms": 0.129
+      },
+      "intent_classification": {
+        "count": 260,
+        "avg_ms": 0.013,
+        "p50_ms": 0.011,
+        "p95_ms": 0.023,
+        "max_ms": 0.107
+      },
+      "query_rewriting": {
+        "count": 260,
+        "avg_ms": 0.029,
+        "p50_ms": 0.023,
+        "p95_ms": 0.05,
+        "max_ms": 0.364
+      },
+      "query_understanding": {
+        "count": 260,
+        "avg_ms": 0.984,
+        "p50_ms": 0.734,
+        "p95_ms": 3.215,
+        "max_ms": 3.922
+      },
+      "retrieval": {
+        "count": 260,
+        "avg_ms": 5.398,
+        "p50_ms": 4.723,
+        "p95_ms": 14.364,
+        "max_ms": 24.444
+      },
+      "retrieval.engine": {
+        "count": 60,
+        "avg_ms": 9.073,
+        "p50_ms": 8.038,
+        "p95_ms": 12.925,
+        "max_ms": 20.697
+      },
+      "retrieval.knowledge": {
+        "count": 80,
+        "avg_ms": 0.052,
+        "p50_ms": 0.045,
+        "p95_ms": 0.08,
+        "max_ms": 0.092
+      },
+      "retrieval.sql": {
+        "count": 260,
+        "avg_ms": 3.278,
+        "p50_ms": 3.923,
+        "p95_ms": 5.629,
+        "max_ms": 8.108
+      },
+      "validation": {
+        "count": 260,
+        "avg_ms": 2.153,
+        "p50_ms": 1.75,
+        "p95_ms": 4.41,
+        "max_ms": 8.587
+      }
+    },
+    "tokens": {
+      "prompt": 0,
+      "completion": 0,
+      "avg_prompt_per_llm_call": 0,
+      "avg_completion_per_llm_call": 0
+    },
+    "models": {},
+    "per_question": {
+      "What is the average rent in HSR Layout?": {
+        "count": 20,
+        "avg_ms": 6.89,
+        "p50_ms": 6.66,
+        "p95_ms": 7.988,
+        "max_ms": 8.9
+      },
+      "Compare HSR Layout and Koramangala.": {
+        "count": 20,
+        "avg_ms": 9.143,
+        "p50_ms": 8.905,
+        "p95_ms": 11.848,
+        "max_ms": 12.0
+      },
+      "Which Bangalore locality is suitable for someone with a limited rental budget?": {
+        "count": 20,
+        "avg_ms": 12.176,
+        "p50_ms": 12.04,
+        "p95_ms": 13.27,
+        "max_ms": 14.03
+      },
+      "I work in Whitefield, suggest areas under 25k for a family": {
+        "count": 20,
+        "avg_ms": 15.223,
+        "p50_ms": 14.64,
+        "p95_ms": 18.711,
+        "max_ms": 21.39
+      },
+      "Which localities have better metro accessibility?": {
+        "count": 20,
+        "avg_ms": 1.595,
+        "p50_ms": 1.505,
+        "p95_ms": 1.919,
+        "max_ms": 2.46
+      },
+      "Why is HSR Layout ranked higher than Koramangala?": {
+        "count": 20,
+        "avg_ms": 9.044,
+        "p50_ms": 8.855,
+        "p95_ms": 10.225,
+        "max_ms": 10.51
+      },
+      "cheapest localities": {
+        "count": 20,
+        "avg_ms": 3.971,
+        "p50_ms": 3.81,
+        "p95_ms": 5.286,
+        "max_ms": 5.78
+      },
+      "How is the final score calculated?": {
+        "count": 20,
+        "avg_ms": 2.857,
+        "p50_ms": 2.615,
+        "p95_ms": 4.673,
+        "max_ms": 5.1
+      },
+      "Explain the strengths and weaknesses of Btm Layout": {
+        "count": 20,
+        "avg_ms": 8.268,
+        "p50_ms": 7.62,
+        "p95_ms": 10.32,
+        "max_ms": 12.78
+      },
+      "Compare Indiranagar, Bellandur and Hebbal": {
+        "count": 20,
+        "avg_ms": 10.642,
+        "p50_ms": 10.295,
+        "p95_ms": 12.583,
+        "max_ms": 14.53
+      },
+      "[follow-up] Compare HSR Layout and Koramangala.": {
+        "count": 20,
+        "avg_ms": 9.47,
+        "p50_ms": 9.11,
+        "p95_ms": 11.991,
+        "max_ms": 12.0
+      },
+      "[follow-up] What about their metro accessibility?": {
+        "count": 20,
+        "avg_ms": 5.296,
+        "p50_ms": 5.185,
+        "p95_ms": 6.059,
+        "max_ms": 6.43
+      },
+      "[follow-up] Which one is better for a person with a limited budget?": {
+        "count": 20,
+        "avg_ms": 21.355,
+        "p50_ms": 19.76,
+        "p95_ms": 29.464,
+        "max_ms": 29.54
+      }
+    }
+  },
+  "legacy": {
+    "count": 80,
+    "avg_ms": 4.236,
+    "p50_ms": 3.453,
+    "p95_ms": 6.396,
+    "max_ms": 21.433
+  },
+  "rag_same_questions": {
+    "count": 80,
+    "avg_ms": 6.185,
+    "p50_ms": 6.81,
+    "p95_ms": 8.503,
+    "max_ms": 10.14
+  },
+  "gazetteer_cache": {
+    "cache_off": {
+      "query_understanding": {
+        "count": 50,
+        "avg_ms": 8.882,
+        "p50_ms": 8.583,
+        "p95_ms": 11.29,
+        "max_ms": 15.674
+      },
+      "end_to_end": {
+        "count": 50,
+        "avg_ms": 16.041,
+        "p50_ms": 16.132,
+        "p95_ms": 21.864,
+        "max_ms": 29.189
+      }
+    },
+    "cache_on": {
+      "query_understanding": {
+        "count": 50,
+        "avg_ms": 1.026,
+        "p50_ms": 0.785,
+        "p95_ms": 3.064,
+        "max_ms": 3.596
+      },
+      "end_to_end": {
+        "count": 50,
+        "avg_ms": 8.699,
+        "p50_ms": 9.194,
+        "p95_ms": 14.643,
+        "max_ms": 17.16
+      }
+    }
+  },
+  "batching": {
+    "localities": 5,
+    "batched_one_query": {
+      "count": 100,
+      "avg_ms": 2.386,
+      "p50_ms": 2.285,
+      "p95_ms": 2.999,
+      "max_ms": 3.447
+    },
+    "one_query_per_locality": {
+      "count": 100,
+      "avg_ms": 11.253,
+      "p50_ms": 11.02,
+      "p95_ms": 13.265,
+      "max_ms": 14.742
+    },
+    "profile_query_plan": {
+      "execution_ms": 2.084,
+      "planning_ms": 0.181,
+      "top_node": "Nested Loop"
+    }
+  }
+}

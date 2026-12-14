@@ -1,0 +1,24 @@
+{"q": "How is the final score calculated?", "relevant": ["scoring#final-score-platform-composite"]}
+{"q": "what weights go into the overall ranking number", "relevant": ["scoring#final-score-platform-composite"]}
+{"q": "What does the density score mean?", "relevant": ["features#density-score-rental-activity"]}
+{"q": "does a high density mean the neighbourhood is crowded and noisy", "relevant": ["features#density-score-rental-activity"]}
+{"q": "how do you decide if a place is affordable", "relevant": ["features#rent-score-affordability", "scoring#budget-fit"]}
+{"q": "what happens if my budget is lower than the average rent of an area", "relevant": ["scoring#budget-fit"]}
+{"q": "Why does one locality rank above another?", "relevant": ["scoring#why-one-locality-ranks-above-another", "scoring#final-score-platform-composite"]}
+{"q": "how are personalised recommendations ranked", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"q": "does living close to my office matter in the recommendations", "relevant": ["scoring#commute-bonus"]}
+{"q": "how is the family friendliness score built", "relevant": ["features#family-score"]}
+{"q": "what makes a locality good for students", "relevant": ["features#student-score", "scoring#lifestyle-and-priority-mapping"]}
+{"q": "how many homes are available to rent in an area", "relevant": ["features#listing-count-and-property-count", "features#inventory-score-availability"]}
+{"q": "can you tell me how far the nearest metro is", "relevant": ["data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms", "data_coverage#accessibility-feature-definitions"]}
+{"q": "is there information on hospitals or schools nearby", "relevant": ["data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms", "data_coverage#accessibility-feature-definitions"]}
+{"q": "is the neighbourhood safe at night", "relevant": ["data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"]}
+{"q": "how old is the rental data and when was it updated", "relevant": ["data_coverage#freshness"]}
+{"q": "can I trust the average when there are only two listings", "relevant": ["data_coverage#sample-size-and-reliability"]}
+{"q": "how expensive is it per square foot", "relevant": ["features#rent-per-square-foot"]}
+{"q": "are flats mostly furnished or unfurnished", "relevant": ["features#home-mix-bhk-furnishing-property-type"]}
+{"q": "what does quiet priority actually measure", "relevant": ["scoring#lifestyle-and-priority-mapping", "features#density-score-rental-activity"]}
+{"q": "what is the overall_score column", "relevant": ["data_coverage#overall-score"]}
+{"q": "what kinds of questions can nivaas answer with data", "relevant": ["data_coverage#what-nivaas-has-data-for"]}
+{"q": "lowest and highest asking rent", "relevant": ["features#average-minimum-and-maximum-rent"]}
+{"q": "is water supply reliable or is there flooding", "relevant": ["data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"]}

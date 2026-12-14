@@ -1,406 +1,288 @@
-# System Architecture
+# NIVAAS Architecture
 
-**Version:** 1.0.0
-**Status:** Active
-**Last Updated:** September 2026
+## Overview
 
----
+NIVAAS is a Bengaluru-focused Urban Intelligence Platform that combines locality analytics, recommendation systems, and geospatial intelligence to help users identify suitable neighborhoods based on their preferences.
 
-# Purpose
+The platform follows a layered architecture consisting of:
 
-This document describes the architecture of NIVAAS, the responsibilities of each system component, and how data flows through the platform.
-
-NIVAAS follows a layered architecture that separates data ingestion, storage, feature engineering, recommendation logic, APIs, and user interfaces.
-
-The goal is to keep the system modular, maintainable, and extensible while supporting future analytics and recommendation capabilities.
-
----
-
-# High-Level Architecture
-
-```text
-                 External Data Sources
-      (Rental Data, OSM, Metro, GeoSpatial Data)
-                              │
-                              ▼
-
-                     Data Ingestion Layer
-             (Loaders, Scrapers, Data Import Jobs)
-                              │
-                              ▼
-
-                     PostgreSQL + PostGIS
-                              │
-                              ▼
-
-                      ELT Pipelines
-                              │
-      ┌───────────────────────┼───────────────────────┐
-      ▼                       ▼                       ▼
-
-   Raw Layer             Core Layer            Analytics Layer
-      │                       │                       │
-      └───────────────────────┴───────────────────────┘
-                              │
-                              ▼
-
-                      Feature Store
-                              │
-                              ▼
-
-                  Recommendation Engine
-                              │
-                              ▼
-
-                        FastAPI APIs
-                              │
-                              ▼
-
-                React + TypeScript Frontend
-                              │
-                              ▼
-
-                           End Users
-```
+1. Data Layer
+2. Feature Engineering Layer
+3. Recommendation Layer
+4. Retrieval and Explainability Layer (NivBot)
+5. API Layer
+6. Presentation Layer
 
 ---
 
-# Architectural Principles
+## High-Level Architecture
 
-The platform follows several core principles:
-
-- Separation of concerns
-- ELT-first data processing
-- Database as the source of truth
-- Modular service-oriented design
-- Explainable recommendation logic
-- Reproducible local development
-- Future extensibility
-- Minimal frontend business logic
-
----
-
-# System Layers
-
----
-
-# 1. Data Ingestion Layer
-
-Responsible for collecting and loading datasets into the platform.
-
-Sources include:
-
-- Rental datasets
-- OpenStreetMap data
-- Metro station data
-- Ward boundary datasets
-- Locality reference datasets
-
-Responsibilities:
-
-- Data collection
-- Data normalization
-- Data validation
-- Data loading
-
-Output:
-
-```text
-Raw Database Tables
-```
+User
+↓
+React + TypeScript + Tailwind (Vercel)
+↓
+FastAPI Backend (Render)
+↓
+Recommendation Engine · Locality Catalog · NivBot retrieval and validation
+↓
+Feature Store
+↓
+PostgreSQL + PostGIS (Supabase)
+↓
+Rental listings · Ward data · OpenStreetMap
 
 ---
 
-# 2. Database Layer
+## Frontend Layer
 
-The database serves as the central storage layer.
+### Technologies
 
-Technology:
+- React
+- TypeScript
+- TailwindCSS
+- Vite
+- React Router
+- Leaflet (maps)
+- Vitest and Testing Library (tests)
+
+### Responsibilities
+
+- Preference collection and recommendation display (`/find`)
+- Locality exploration with search, sort and filters (`/explore`)
+- Locality profile pages (`/locality/:slug`)
+- Side-by-side comparison (`/compare`)
+- The NivBot conversation panel
+
+The frontend contains no scoring logic. It displays the scores and breakdowns the backend returns and talks to it
+through one typed client (`src/lib/api.ts`). Page inputs live in the URL, so results can be shared and the back
+button works.
+
+---
+
+## Backend Layer
+
+### Technology
+
+- FastAPI
+- Python
+
+### Responsibilities
+
+- Recommendation APIs (`POST /recommend`, `GET /recommend/options`)
+- Locality APIs (`GET /localities`, `GET /localities/{name}`)
+- NivBot (`POST /nivbot/chat`, `GET /nivbot/metrics`)
+- Request validation with Pydantic
+- Data access through parameterised SQL and a psycopg connection pool
+
+The backend acts as the interface between the frontend, the recommendation engine and the data. All endpoints are
+read-only over public data, so there is no authentication; NivBot is rate-limited per client.
+
+---
+
+## Database Layer
+
+### Technologies
 
 - PostgreSQL
 - PostGIS
+- Supabase
 
-Responsibilities:
+### Responsibilities
 
-- Rental data storage
 - Locality storage
+- Property storage
+- Listing storage
 - Amenity storage
-- Metro data storage
-- Spatial queries
-- Historical data retention
+- Spatial data storage
+- Feature storage
 
-The database acts as the single source of truth for all platform data.
-
----
-
-# 3. ELT Layer
-
-Responsible for transforming raw datasets into structured analytical models.
-
-Responsibilities:
-
-- Standardization
-- Cleaning
-- Deduplication
-- Validation
-- Aggregation
-- Feature generation
-
-Flow:
-
-```text
-Raw
- ↓
-Staging
- ↓
-Core
- ↓
-Feature Store
-```
+The database serves as the system's source of truth.
 
 ---
 
-# 4. Feature Store
+## Feature Engineering Layer
 
-The feature store contains engineered locality-level and property-level features used by downstream analytics and recommendation services.
+NIVAAS uses precomputed locality features rather than calculating metrics during every recommendation request.
 
-Examples:
+Examples include:
 
-- Average rent
-- Rent range
-- Property density
-- Amenity density
-- Metro accessibility
-- Hospital accessibility
-- Restaurant density
-- Walkability indicators
-- Livability metrics
+- Rent statistics (average, minimum, maximum) and listing and property counts
+- Rent, inventory, density (rental activity), student and family scores
+- The NIVAAS score (`final_score`), a fixed weighted sum of those five scores. Because the student score is built
+  from rent and inventory and the family score is a copy of inventory, it reduces to 0.405 rent + 0.395 inventory +
+  0.20 rental activity (see the README)
+- Accessibility features (`access-v1`): counts of mapped amenities within set radii and straight-line distances to
+  the nearest metro station, hospital, pharmacy and park, computed with PostGIS from OpenStreetMap data
 
-Responsibilities:
-
-- Centralized feature storage
-- Consistent analytics inputs
-- Recommendation support
+These features are stored in `feature_store.locality_feature` and reused at request time. Accessibility features
+carry a status per locality in `feature_store.locality_feature_status`, so a value that could not be measured records
+its reason instead of becoming zero. They are descriptive and are not inputs to any score. See
+[06_URBAN_INTELLIGENCE.md](06_URBAN_INTELLIGENCE.md).
 
 ---
 
-# 5. Recommendation Layer
+## Recommendation Engine
 
-Responsible for generating locality recommendations.
-
-Inputs:
+### Inputs
 
 - User preferences
 - Budget constraints
 - Locality features
-- Accessibility metrics
-- Density metrics
 
-Responsibilities:
+### Processing Steps
 
-- Candidate retrieval
-- Similarity calculations
-- Ranking
-- Recommendation scoring
-- Explainability
+1. Candidate filtering: localities with fewer than 5 listings are skipped when the budget ceiling is below ₹60,000.
+2. Feature retrieval from the feature store in one query.
+3. Weighted scoring: platform score 0.25, lifestyle fit 0.20, priority fit 0.25, budget fit 0.20, listing inventory
+   0.10, plus a fixed bonus for localities in the user's work-area group.
+4. Cosine similarity between the user's profile vector and the locality's, worth up to 5 points.
+5. Ranking: the score is capped at 100; ties are broken by the uncapped score, then by name.
 
-Output:
+### Output
 
-```text
-Ranked Locality Recommendations
-```
+Ranked localities, each with `score_components` (input, weight and points for every term) and a list of what the
+engine does not consider.
 
----
+### Technologies
 
-# 6. Backend Layer
+- Plain Python (`backend/app/services/recommendation_service.py`); the cosine similarity is a small function that
+  matches scikit-learn's result and is checked against it in tests
 
-Technology:
-
-- FastAPI
-
-Responsibilities:
-
-- REST APIs
-- Business logic
-- Recommendation orchestration
-- Analytics endpoints
-- Locality profile endpoints
-- Data validation
-
-The backend acts as the interface between the database and frontend.
-
-Frontend components never communicate directly with the database.
+The recommendation engine is deterministic and based on engineered features rather than a trained model.
 
 ---
 
-# 7. Frontend Layer
+## Retrieval and Explainability Layer (NivBot)
 
-Technology:
-
-- React
-- TypeScript
-- Tailwind CSS
-- TanStack Router
-
-Responsibilities:
-
-- User onboarding flow
-- Recommendation experience
-- Locality exploration
-- Interactive dashboards
-- Locality profile pages
-- Data visualization
-
-The frontend is responsible only for presentation and user interaction.
-
-Business logic remains in the backend.
+NivBot answers questions from the same data. A rule-based parser identifies intent, localities, budget and follow-up
+references; parameterised SQL templates, the recommendation engine and a BM25 index over methodology notes retrieve
+evidence; each fact gets an id. An optional LLM (Gemini or Ollama) writes an answer from that evidence only, and a
+validator rejects any draft whose numbers, citations, locality names or rankings are not supported. Rejected drafts
+are replaced by a deterministic answer from the same evidence. The LLM never writes SQL and cannot change a ranking.
+See [05_RAG_ARCHITECTURE.md](05_RAG_ARCHITECTURE.md).
 
 ---
 
-# Core Data Flow
+## Data Flow
 
-```text
-External Sources
-        ↓
-Data Ingestion
-        ↓
+Rental Data · OpenStreetMap
+↓
 PostgreSQL + PostGIS
-        ↓
-ELT Pipelines
-        ↓
-Feature Store
-        ↓
-Recommendation Engine
-        ↓
-FastAPI
-        ↓
-React Frontend
-        ↓
-Users
-```
-
----
-
-# Recommendation Flow
-
-```text
+↓
+Feature Engineering
+↓
+Locality Feature Store
+↓
 User Preferences
-        ↓
-Recommendation API
-        ↓
-Candidate Retrieval
-        ↓
-Feature Comparison
-        ↓
-Similarity Calculation
-        ↓
-Ranking
-        ↓
-Explanation Generation
-        ↓
-Response
-```
+↓
+Candidate Filtering
+↓
+Weighted Scoring + Cosine Similarity
+↓
+Ranked Recommendations with score breakdowns
+↓
+Frontend Results and NivBot explanations
 
 ---
 
-# Repository Structure
+## Deployment Architecture
 
-```text
-backend/
-├── api/
-├── services/
-├── repositories/
-├── schemas/
-├── recommendation/
-└── feature_engineering/
+### Frontend
 
-db/
-├── schema/
-├── migrations/
-└── sql/
+- Vercel
 
-elt/
-├── sources/
-├── staging/
-├── enrichment/
-├── analytics/
-└── features/
+### Backend
 
-frontend/
-└── nivaas-frontend/
-```
+- Render
 
----
+### Database
 
-# Local Development Architecture
+- Supabase PostgreSQL + PostGIS
 
-```text
-Developer
-    │
-    ▼
+### Local Development
 
-Docker PostgreSQL
-    │
-    ▼
+- Docker
+- Docker Compose
 
-FastAPI Backend
-    │
-    ▼
+### Deployment checklist
 
-React Frontend
-```
+Backend (Render):
 
-Development is designed to run entirely on a local machine using Docker and environment-based configuration.
+- Build: `pip install -r requirements.txt`. Start: `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`. Python 3.12 (`runtime.txt`).
+- Required: `DATABASE_URL`. Recommended: `NIVBOT_TRUST_PROXY_HEADERS=true`. Optional: `CORS_ORIGINS` if the frontend domain changes, `LANGFUSE_*`. Everything else has a safe default (`.env.example`); `LLM_PROVIDER` defaults to `none`, so no model or key is needed. Full checklist: `07_DEPLOYMENT.md`.
+- Health check: `GET /health`.
+- Keep one instance, or move rate limiting to a shared store before scaling out.
+
+Database (Supabase):
+
+- Apply pending migrations with `python db/migrate.py` against a backup first; it records each applied file in `metadata.schema_migration` and skips those already applied. A database without that ledger runs all six files on the first run; each is idempotent and additive, and each runs in its own transaction. Run `python db/migrate.py --status` first to see what will run.
+- Migration 003 makes `raw_listing_id` unique in `core.listing` and in `staging.staging_listing`. If two rows in either table point at the same raw listing, that migration fails and rolls back without changing anything; remove the duplicates and run it again. Check for duplicates on a copy before migrating production.
+- Do not run `db/build_local.py` against production. It is a local build tool, and the production listing sample was chosen under the earlier random order, so the core loader would stop with `SampleMismatchError` (see `06_URBAN_INTELLIGENCE.md` section 8).
+- The accessibility layer needs migrations 003–006 and a run of the ELT steps in `06_URBAN_INTELLIGENCE.md` section 9. Without it the API still works and reports accessibility as not computed.
+- Give the API a read-only database role.
+
+Frontend (Vercel):
+
+- Root directory `frontend/nivaas-frontend`, build `npm run build`, output `dist`.
+- Set `VITE_API_BASE_URL` to the Render URL. It is compiled into the bundle and is public.
+- `vercel.json` rewrites every path to `index.html` so links such as `/locality/hsr-layout` load directly.
+
+Before release: `python -m pytest -q`, `npm run lint`, `npm test`, `npm run build`.
 
 ---
 
-# Security Principles
+## Architectural Principles
 
-The platform follows several security practices:
-
-- Environment-based configuration
-- No secrets in source control
-- Parameterized SQL queries
-- Input validation through Pydantic
-- Principle of least privilege
-- Explicit API validation
-
----
-
-# Design Decisions
-
-The architecture intentionally:
-
-- Uses PostgreSQL as the primary datastore.
-- Uses PostGIS for spatial analysis.
-- Separates repositories from services.
-- Uses ELT instead of ETL.
-- Maintains a dedicated feature store.
-- Keeps recommendation logic independent of APIs.
-- Separates frontend presentation from backend business logic.
+- Database as source of truth
+- Feature-first recommendation design
+- Separation of concerns
+- Explainable recommendations
+- Modular backend architecture
+- Reproducible local development
+- Cloud-native deployment
 
 ---
 
-# Future Extensions
+## Key Design Decisions
 
-The current architecture supports future additions such as:
+### Why PostgreSQL + PostGIS?
 
-- Additional Bengaluru datasets
-- Advanced recommendation models
-- Multi-city support
-- User accounts
-- Saved searches
+Provides relational storage and spatial capabilities in a single system.
+
+### Why Feature Store?
+
+Allows recommendation computation using precomputed locality intelligence rather than expensive runtime calculations.
+
+### Why Cosine Similarity?
+
+Simple, explainable, and effective for comparing user preference vectors against locality feature vectors.
+
+### Why FastAPI?
+
+Lightweight, high-performance API framework with strong typing and automatic API documentation.
+
+### Why React + TypeScript?
+
+Provides maintainable frontend development with type safety and component reusability.
 
 ---
 
-# Revision Policy
+## Current Limitations
 
-Architectural changes should be documented in:
+- Bengaluru-only coverage
+- A small listing sample (500 listings across 183 scored localities)
+- Accessibility data for 103 of 183 scored localities (those with a verified map location)
+- No user authentication
+- No feedback learning loop
+- No real-time listing updates
+- Recommendation behaviour is checked by regression tests, not by user outcomes
 
-- Architecture documentation
-- Database documentation
-- Decision records
+---
 
-Major architectural decisions should also be reflected in:
+## Future Enhancements
 
-`08_DECISIONS.md`
+- Additional locality features
+- Improved recommendation evaluation
+- Expanded geographic coverage
+- Automated data refresh workflows
+- Enhanced geospatial analytics

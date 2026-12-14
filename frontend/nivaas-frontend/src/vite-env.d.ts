@@ -1,12 +1,13 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_API_BASE_URL: string;
-  readonly VITE_API_TIMEOUT_MS: string;
-  readonly VITE_MAP_TILE_URL: string;
-  readonly VITE_MAP_ATTRIBUTION: string;
-  readonly VITE_ENABLE_QUERY_DEVTOOLS: string;
-  readonly VITE_APP_ENV: "development" | "staging" | "production";
+  /** Backend base URL, no trailing slash. Defaults to http://localhost:8000. */
+  readonly VITE_API_BASE_URL?: string;
+  /** Request timeout in milliseconds. Defaults to 45000. */
+  readonly VITE_API_TIMEOUT_MS?: string;
+  /** Map tile URL template. Defaults to the OpenStreetMap standard tiles. */
+  readonly VITE_MAP_TILE_URL?: string;
+  readonly VITE_MAP_ATTRIBUTION?: string;
 }
 
 interface ImportMeta {

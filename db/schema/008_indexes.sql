@@ -25,8 +25,9 @@ ON core.listing(property_id);
 CREATE INDEX IF NOT EXISTS idx_price_history_listing
 ON core.price_history(listing_id);
 
-CREATE INDEX IF NOT EXISTS idx_document_locality
-ON rag.document(locality_id);
-
-CREATE INDEX IF NOT EXISTS idx_chunk_document
-ON rag.document_chunk(document_id);
+-- rag.document / rag.document_chunk indexes were removed together with
+-- 007_rag.sql: NivBot keeps its methodology corpus in
+-- backend/app/rag/knowledge/ and reads locality facts from the feature store,
+-- so the document store is not created on fresh databases. Databases
+-- initialised before the removal still hold the (empty) tables and these
+-- indexes; they are harmless and are intentionally not dropped here.

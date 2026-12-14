@@ -12,12 +12,13 @@ NIVAAS is built as a full-stack urban intelligence platform combining data engin
 
 | Layer | Technologies |
 |---------|---------|
-| Frontend | React, TypeScript, TailwindCSS, Vite, TanStack Router |
-| Backend | FastAPI, Python, Pydantic |
+| Frontend | React, TypeScript, TailwindCSS, Vite, React Router, Leaflet |
+| Frontend testing | Vitest, Testing Library, jsdom |
+| Backend | FastAPI, Python, Pydantic, psycopg 3 |
 | Database | PostgreSQL, PostGIS, Supabase |
-| Recommendation Engine | NumPy, scikit-learn |
-| API Communication | Axios |
-| State Management | Zustand |
+| Recommendation Engine | Plain Python (weighted scoring and cosine similarity) |
+| Conversational layer | Rule-based NLU, parameterised SQL, BM25; optional Gemini or Ollama over `httpx` |
+| API Communication | `fetch`, through one typed client (`src/lib/api.ts`) |
 | Infrastructure | Docker, Docker Compose |
 | Deployment | Vercel, Render, Supabase |
 | Version Control | Git, GitHub |
@@ -74,32 +75,24 @@ Benefits:
 
 ---
 
-## TanStack Router
+## React Router
 
-Client-side routing solution.
-
-Responsibilities:
-
-- Page navigation
-- Route management
-- URL-based application state
+Client-side routing: `/find`, `/explore`, `/compare`, `/locality/:slug`. Page inputs (budget, filters, compared
+localities) live in the URL, so results can be shared and survive a refresh. Component state uses React's own hooks;
+no global state library is needed.
 
 ---
 
-## Zustand
+## Leaflet
 
-Lightweight frontend state management.
-
-Used for:
-
-- Shared UI state
-- Recommendation workflow state
+Map of a locality's reference point with the 1 km and 2 km radii used by the accessibility features, on
+OpenStreetMap tiles.
 
 ---
 
-## Axios
+## Vitest and Testing Library
 
-HTTP client used for communication with backend APIs.
+Interaction tests for the pages and NivBot with a mocked `fetch`, run by `npm test`.
 
 ---
 
@@ -185,21 +178,12 @@ Responsibilities:
 
 # Recommendation Engine
 
-## NumPy
+## Plain Python
 
-Used for numerical operations and vector processing.
-
----
-
-## scikit-learn
-
-Used for recommendation calculations.
-
-Current usage:
-
-- Cosine similarity
-- Feature comparison
-- Recommendation ranking
+The engine (`backend/app/services/recommendation_service.py`) is a weighted sum of feature scores plus a small cosine
+similarity term. Cosine similarity is a short function rather than a scikit-learn call: scikit-learn's input
+validation cost about 0.36 ms per call, most of a request's time. scikit-learn remains a development dependency only,
+for a test that checks the two give identical results.
 
 The recommendation engine is based on feature similarity rather than predictive machine learning models.
 

@@ -26,6 +26,10 @@ def init_pool() -> None:
         conninfo=settings.DATABASE_URL,
         min_size=1,
         max_size=10,
+        # No server-side prepared statements: they break behind a transaction
+        # pooler (Supabase/PgBouncer port 6543), and at this query volume
+        # preparing saves nothing measurable.
+        kwargs={"prepare_threshold": None},
         open=False,
     )
 

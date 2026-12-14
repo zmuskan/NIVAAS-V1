@@ -8,7 +8,6 @@ from backend.app.dependencies import get_db_connection
 from backend.app.repositories.property_repository import PropertyRepository
 from backend.app.schemas.property import (
     PropertyListResponse,
-    PropertyResponse,
 )
 from backend.app.services.property_service import PropertyService
 

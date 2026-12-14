@@ -1,43 +1,43 @@
 from pydantic import BaseModel
 
 
+class ScoreComponent(BaseModel):
+    """One term of the match score: points = input x weight."""
+
+    key: str
+    label: str
+    input: float
+    weight: float
+    points: float
+    detail: str
+
+
 class LocalityRecommendationResponse(BaseModel):
-
     locality: str
-
     min_rent: float
-
     avg_rent: float
-
     max_rent: float
-
     listing_count: int
-
     highlights: list[str] = []
-
     inventory_score: float
-
     density_score: float
-
-    final_score: float
-
+    final_score: float  # the match score (0-100); kept under this name for API compatibility
     student_score: float
-
     family_score: float
-
     rent_score: float
-
     match_reason: str
-
     affordability_score: float
-
     commute_bonus: float
-
     similarity_score: float
+    rank: int | None = None
+    platform_score: float | None = None  # the locality's stored final_score feature
+    uncapped_score: float | None = None
+    score_components: list[ScoreComponent] = []
 
 
 class LocalityRecommendationListResponse(BaseModel):
-
     items: list[LocalityRecommendationResponse]
-
     total: int
+    candidates: int | None = None  # localities that passed the budget and inventory filters
+    work_area_group: str | None = None
+    not_considered: list[str] = []

@@ -1,3 +1,8 @@
+-- NOTE (2026-12): superseded by db/schema/015_locality_feature_store.sql, which
+-- creates feature_store.locality_feature first on every database. Both
+-- statements below are IF NOT EXISTS, so this migration is a recorded no-op;
+-- it is kept so the migration sequence stays contiguous.
+
 -- ============================================================
 -- NIVAAS
 -- Locality Feature Store

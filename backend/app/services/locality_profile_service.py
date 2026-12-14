@@ -7,8 +7,6 @@ def fetch_locality_profile(locality_name: str):
 
     row = get_locality_profile(locality_name)
 
-    print("LOCALITY =", locality_name)
-    print("ROW =", row)
 
     if not row:
         return None

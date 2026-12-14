@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.config import settings
@@ -20,7 +21,6 @@ from backend.app.api.property import router as property_router
 from backend.app.api.recommendation import router as recommendation_router
 from backend.app.api.similar import router as similar_router
 from backend.app.api.locality_profile import router as locality_profile_router
-from backend.app.api.localities import router as localities_router
 
 
 logging.basicConfig(
@@ -56,13 +56,45 @@ app = FastAPI(
 # CORS
 # -----------------------------------------------------
 
+# The API is public and read-only: no cookies or auth headers, so no
+# credentialed CORS. Override the origin list with CORS_ORIGINS='["https://..."]'.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    # Log the detail server-side; never return exception text to clients.
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    return response
+
+
+# -----------------------------------------------------
+# Request size guard for the chat endpoint
+# -----------------------------------------------------
+
+@app.middleware("http")
+async def limit_nivbot_body(request: Request, call_next):
+    if request.url.path.startswith("/nivbot") and request.method == "POST":
+        length = request.headers.get("content-length")
+        if length is None or not length.isdigit() or int(length) > settings.NIVBOT_MAX_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": "Request body too large or missing Content-Length."},
+            )
+    return await call_next(request)
 
 
 # -----------------------------------------------------
@@ -102,7 +134,4 @@ app.include_router(similar_router)
 
 app.include_router(locality_profile_router)
 
-app.include_router(localities_router)
-
-#app.include_router(recommend_router)
 app.include_router(nivbot_router)

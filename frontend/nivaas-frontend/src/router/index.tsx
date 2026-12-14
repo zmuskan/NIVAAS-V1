@@ -1,36 +1,20 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 
-import Landing from "@/routes/landing";
-import Questionnaire from "@/pages/Questionnaire";
-import Recommendations from "@/pages/Recommendations";
-import LocalityProfilePage from "@/pages/LocalityProfilePage";
+import ComparePage from "@/pages/ComparePage";
 import ExplorePage from "@/pages/ExplorePage";
+import FindPage from "@/pages/FindPage";
+import LandingPage from "@/pages/LandingPage";
+import LocalityPage from "@/pages/LocalityPage";
+import NotFoundPage from "@/pages/NotFoundPage";
 
 export const router = createBrowserRouter([
-    {
-        path: "/",
-        element: <Landing />,
-    },
-
-    {
-        path: "/questionnaire",
-        element: <Questionnaire />,
-    },
-
-    {
-        path: "/recommendations",
-        element: <Recommendations />,
-    },
-
-    {
-
-    path: "/locality/:slug",
-    element: <LocalityProfilePage />,
-
-    },
-
-    {
-        path: "/explore",
-        element: <ExplorePage />,
-    },
+    { path: "/", element: <LandingPage /> },
+    { path: "/find", element: <FindPage /> },
+    { path: "/explore", element: <ExplorePage /> },
+    { path: "/compare", element: <ComparePage /> },
+    { path: "/locality/:slug", element: <LocalityPage /> },
+    // Earlier addresses, kept so existing links still work.
+    { path: "/questionnaire", element: <Navigate to="/find" replace /> },
+    { path: "/recommendations", element: <Navigate to="/find" replace /> },
+    { path: "*", element: <NotFoundPage /> },
 ]);

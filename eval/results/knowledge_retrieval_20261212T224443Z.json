@@ -1,0 +1,30 @@
+{
+  "run_at": "20261212T224443Z",
+  "commit": "b65e471",
+  "queries": 24,
+  "chunks": 22,
+  "embed_model": "nomic-embed-text",
+  "results": {
+    "bm25": {
+      "hit@1": 0.75,
+      "recall@3": 0.75,
+      "mrr@5": 0.7792,
+      "latency_ms_p50": 0.018,
+      "latency_ms_p95": 0.028
+    },
+    "dense": {
+      "hit@1": 0.75,
+      "recall@3": 0.7917,
+      "mrr@5": 0.8035,
+      "latency_ms_p50": 23.787,
+      "latency_ms_p95": 34.926
+    },
+    "hybrid": {
+      "hit@1": 0.75,
+      "recall@3": 0.7917,
+      "mrr@5": 0.8014,
+      "latency_ms_p50": 22.86,
+      "latency_ms_p95": 25.297
+    }
+  }
+}

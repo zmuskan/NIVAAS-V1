@@ -1,4 +1,3 @@
-from backend.app.repositories.similar_repository import SimilarRepository
 from backend.app.schemas.similar import (
     SimilarProperty,
     SimilarPropertyList,

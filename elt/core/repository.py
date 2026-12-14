@@ -60,17 +60,38 @@ class CoreRepository:
     # ------------------------------------------------------------------
     # Staging reads
     # ------------------------------------------------------------------
+    # The core load promotes a sample of the valid staging rows. Rows are
+    # ordered by an MD5 hash of the raw source row (raw.raw_listing.payload,
+    # which holds only dataset fields), so every database built from the same
+    # dataset selects the same listings. Exact duplicate source rows hash
+    # equally; which copy is taken does not change the loaded content. The
+    # previous order, staging_listing_id, is a random UUID and selected a
+    # different sample on every fresh database.
+    #
+    # Only the earliest completed scrape run is sampled. Each ingestion appends
+    # a run, so a second ingestion of the same file adds identical payloads;
+    # without this, the tie-break would mix copies from both runs.
+    _SAMPLE_ORDER = "md5(r.payload::text), s.staging_listing_id"
+    _SAMPLE_RUN = """(
+        SELECT sr.scrape_run_id FROM metadata.scrape_run sr
+        WHERE sr.status = 'COMPLETED'
+          AND EXISTS (SELECT 1 FROM staging.staging_listing x WHERE x.scrape_run_id = sr.scrape_run_id)
+        ORDER BY sr.started_at, sr.scrape_run_id
+        LIMIT 1)"""
+
     def fetch_staging_records(self, limit: int) -> list[StagingRecord]:
-        query = """
-            SELECT staging_listing_id, raw_listing_id, scrape_run_id,
-                   external_listing_id, property_type, bhk, bathrooms,
-                   rent_amount, deposit_amount, maintenance_amount,
-                   furnishing_status, area_sqft, locality, latitude,
-                   longitude, listing_url, validation_status,
-                   validation_errors, transformed_at
-            FROM staging.staging_listing
-            WHERE validation_status = 'VALID'
-            ORDER BY staging_listing_id
+        query = f"""
+            SELECT s.staging_listing_id, s.raw_listing_id, s.scrape_run_id,
+                   s.external_listing_id, s.property_type, s.bhk, s.bathrooms,
+                   s.rent_amount, s.deposit_amount, s.maintenance_amount,
+                   s.furnishing_status, s.area_sqft, s.locality, s.latitude,
+                   s.longitude, s.listing_url, s.validation_status,
+                   s.validation_errors, s.transformed_at
+            FROM staging.staging_listing s
+            JOIN raw.raw_listing r ON r.raw_listing_id = s.raw_listing_id
+            WHERE s.validation_status = 'VALID'
+              AND s.scrape_run_id = {self._SAMPLE_RUN}
+            ORDER BY {self._SAMPLE_ORDER}
             LIMIT %s
         """
         with self._conn.cursor(row_factory=dict_row) as cur:
@@ -78,6 +99,44 @@ class CoreRepository:
             rows = cur.fetchall()
 
         return [StagingRecord(**row) for row in rows]
+
+    def loaded_outside_sample(self, records: list[StagingRecord]) -> int:
+        """Listings already in core.listing that the deterministic sample would not select.
+
+        Non-zero means the database was loaded under the old random order;
+        loading the new sample on top would mix two samples.
+        """
+        sample = [r.raw_listing_id for r in records]
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """SELECT COUNT(*) FROM core.listing
+                   WHERE raw_listing_id IS NOT NULL AND NOT (raw_listing_id = ANY(%s::uuid[]))""",
+                (sample,),
+            )
+            return int(cur.fetchone()[0])
+
+    def seed_localities_from_staging(self) -> int:
+        """Register every staging locality name in core.locality.
+
+        Same statement as db/schema/014_seed_localities.sql. That init script
+        runs while staging is still empty on a fresh database, so the core
+        load has to do it once staging is populated. Idempotent.
+        """
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO core.locality (name, city, state, boundary, centroid)
+                SELECT DISTINCT locality, 'Bengaluru', 'Karnataka',
+                       ST_GeomFromText('MULTIPOLYGON EMPTY', 4326),
+                       ST_GeomFromText('POINT EMPTY', 4326)
+                FROM staging.staging_listing
+                WHERE locality IS NOT NULL AND TRIM(locality) <> ''
+                ON CONFLICT (name, city) DO NOTHING
+                """
+            )
+            inserted = cur.rowcount
+        self._conn.commit()
+        return inserted
 
     # ------------------------------------------------------------------
     # Lookups

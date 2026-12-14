@@ -12,9 +12,23 @@ def generate_locality_features():
 
             print("Clearing old features...")
 
-            cur.execute("""
-                DELETE FROM feature_store.locality_feature;
-            """)
+            # Clear every feature this pipeline family regenerates, but keep
+            # the OSM accessibility features (elt.features.accessibility):
+            # they are recomputed by their own pipeline from different
+            # source data, and wiping them here would leave them missing
+            # until that pipeline happens to run again.
+            cur.execute("SELECT to_regclass('feature_store.feature_definition') IS NOT NULL")
+            if cur.fetchone()[0]:
+                cur.execute("""
+                    DELETE FROM feature_store.locality_feature
+                    WHERE feature_name NOT IN (
+                        SELECT feature_name
+                        FROM feature_store.feature_definition
+                        WHERE methodology_version LIKE 'access-%'
+                    );
+                """)
+            else:  # database without migration 004: no accessibility features exist
+                cur.execute("DELETE FROM feature_store.locality_feature;")
 
             print("avg_rent")
 

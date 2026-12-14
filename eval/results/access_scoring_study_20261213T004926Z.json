@@ -1,0 +1,189 @@
+{
+ "run_at": "2026-12-13T00:49:26.241577+00:00",
+ "scored_localities": 183,
+ "eligible_localities_ge5_listings": 26,
+ "features": {
+  "nearest_metro_station_m": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": 0.052,
+   "spearman_vs_avg_rent": 0.061
+  },
+  "bus_stops_500m": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": 0.135,
+   "spearman_vs_avg_rent": 0.171
+  },
+  "hospitals_2km": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": -0.047,
+   "spearman_vs_avg_rent": 0.196
+  },
+  "schools_2km": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": -0.0,
+   "spearman_vs_avg_rent": 0.171
+  },
+  "supermarkets_1km": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": 0.125,
+   "spearman_vs_avg_rent": 0.142
+  },
+  "parks_1km": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": -0.03,
+   "spearman_vs_avg_rent": 0.302
+  },
+  "restaurants_1km": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": 0.069,
+   "spearman_vs_avg_rent": 0.339
+  },
+  "gyms_1km": {
+   "coverage_eligible": "19/26",
+   "median_rent_measured": 21057,
+   "median_rent_missing": 17000,
+   "median_listings_measured": 7.0,
+   "median_listings_missing": 7.0,
+   "spearman_vs_final_score": 0.051,
+   "spearman_vs_avg_rent": 0.195
+  }
+ },
+ "experimental_metro_variant": [
+  {
+   "profile": [
+    0,
+    15000,
+    "",
+    "affordable",
+    "student"
+   ],
+   "top10_measured": 5,
+   "top10_overlap": 7,
+   "kendall_tau_top10": 0.429,
+   "entered_top10": [],
+   "left_top10": [],
+   "left_top10_unmeasured": []
+  },
+  {
+   "profile": [
+    15000,
+    25000,
+    "",
+    "choices",
+    "professional"
+   ],
+   "top10_measured": 6,
+   "top10_overlap": 10,
+   "kendall_tau_top10": 0.911,
+   "entered_top10": [],
+   "left_top10": [],
+   "left_top10_unmeasured": []
+  },
+  {
+   "profile": [
+    25000,
+    40000,
+    "",
+    "quiet",
+    "family"
+   ],
+   "top10_measured": 7,
+   "top10_overlap": 8,
+   "kendall_tau_top10": 0.571,
+   "entered_top10": [],
+   "left_top10": [],
+   "left_top10_unmeasured": []
+  },
+  {
+   "profile": [
+    0,
+    25000,
+    "Koramangala",
+    "affordable",
+    "student"
+   ],
+   "top10_measured": 7,
+   "top10_overlap": 7,
+   "kendall_tau_top10": 0.619,
+   "entered_top10": [
+    "Rajajinagar",
+    "Whitefield",
+    "Kaggadasapura"
+   ],
+   "left_top10": [
+    "Krishnarajapura",
+    "Electronics City",
+    "Whitefield Hope Farm Junction"
+   ],
+   "left_top10_unmeasured": [
+    "Krishnarajapura",
+    "Electronics City",
+    "Whitefield Hope Farm Junction"
+   ]
+  },
+  {
+   "profile": [
+    0,
+    10000000,
+    "",
+    "active",
+    "couple"
+   ],
+   "top10_measured": 7,
+   "top10_overlap": 9,
+   "kendall_tau_top10": 0.722,
+   "entered_top10": [
+    "J. P. Nagar"
+   ],
+   "left_top10": [
+    "Electronics City"
+   ],
+   "left_top10_unmeasured": [
+    "Electronics City"
+   ]
+  },
+  {
+   "profile": [
+    15000,
+    40000,
+    "Whitefield",
+    "choices",
+    "family"
+   ],
+   "top10_measured": 7,
+   "top10_overlap": 10,
+   "kendall_tau_top10": 1.0,
+   "entered_top10": [],
+   "left_top10": [],
+   "left_top10_unmeasured": []
+  }
+ ]
+}

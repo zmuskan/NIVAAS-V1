@@ -82,6 +82,8 @@ class RecommendationRepository:
 
         LEFT JOIN feature_store.locality_feature f
             ON l.locality_id = f.locality_id
+           AND f.feature_name IN ('final_score', 'student_score', 'family_score',
+                                  'inventory_score', 'density_score', 'rent_score')
 
         GROUP BY l.locality_id, l.name
 

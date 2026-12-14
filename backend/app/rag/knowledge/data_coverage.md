@@ -1,0 +1,25 @@
+# Data coverage and limitations
+
+## What NIVAAS has data for
+For every tracked locality NIVAAS stores rent statistics (average, minimum, maximum), listing and property counts, and derived scores: rent, inventory, density, student, family and final score. Rent per square foot and the home mix (BHK, furnishing, property type) are computed live from listings.
+Live counts (how many localities and listings are tracked, and when features were computed) come from the database with every answer.
+
+## Accessibility data: metro, bus, hospitals, schools, restaurants, parks, grocery, gyms
+NIVAAS measures access to amenities from OpenStreetMap (OSM) around one reference point per locality. Each rental locality's point comes from OSM Nominatim and is only used when the match is high or medium confidence; streets that are really long corridors, and names with no verified OSM location, get no point. Distances are straight-line metres from that point, not travel time.
+Counts mean "OpenStreetMap lists N"; OSM coverage of Bengaluru is good for metro stations but incomplete for shops, clinics and restaurants, so a zero means none are mapped nearby, not that none exist. When a locality has no measurement, NivBot gives the reason (no verified location, low-confidence match, outside the mapped area, or a failed data refresh) instead of a number.
+
+## Accessibility feature definitions
+metro_stations_1km and nearest_metro_station_m (metro); bus_stops_500m; hospitals_2km, nearest_hospital_m, clinics_1km, pharmacies_1km and nearest_pharmacy_m (healthcare); schools_2km and colleges_2km (education); restaurants_500m and restaurants_1km (restaurants and cafes); parks_1km, parks_2km and nearest_park_m (parks, measured to the park edge when OSM has its outline); supermarkets_1km (supermarkets, grocery and convenience shops); gyms_1km. Radii follow walking distance: 500 m for everyday stops and food, 1 km for metro, grocery, pharmacies, clinics, parks and gyms, 2 km for schools, colleges and hospitals.
+These features describe access only. They are not part of the final score or the recommendation engine, which rank localities exactly as before.
+
+## Safety, cleanliness, water, walkability, traffic and pollution
+NIVAAS has no data on crime or safety, cleanliness, water supply reliability, walkability, traffic congestion, air quality, flooding or nightlife. NivBot will say so rather than guess. Counts of parks or bus stops are not a measure of walkability or greenery.
+
+## Sample size and reliability
+Many localities have only a handful of listings, and an average rent from one or two listings is not reliable. NivBot reports the listing count next to rent figures. City-wide superlatives ("cheapest locality") only consider localities with at least 5 listings, the same reliability threshold the recommendation engine uses.
+
+## Freshness
+Rent figures come from a single scraped snapshot of listings, and the feature store is recomputed only when the feature-engineering scripts are run. Each answer carries the computed_at timestamp of the features it uses, so stale data is visible.
+
+## Overall score
+The feature store also contains overall_score, shown on the Explore page: 0.40 x family score + 0.40 x inventory score + 0.20 x density score (the formula of an earlier generator, verified against every stored value). NivBot uses final_score, the recommendation engine's composite, for all rankings and explanations.

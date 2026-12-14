@@ -7,7 +7,7 @@ name = "nivaas-v1"
 version = "0.1.0"
 description = "AI-powered Bangalore Livability Intelligence Platform"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.12"  # deployed runtime: runtime.txt (3.12.10)
 license = "MIT"
 authors = [
     { name = "Zaiba Muskan" }

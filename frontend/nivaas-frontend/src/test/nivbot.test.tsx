@@ -1,0 +1,124 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { AnswerBody } from "@/components/nivbot/AnswerBody";
+import { NivBot } from "@/components/nivbot/NivBot";
+import { accessValue, sourceLabel } from "@/lib/format";
+import { chat, detail, mockFetch } from "@/test/fixtures";
+
+beforeAll(() => {
+    // jsdom has no layout; NivBot scrolls the newest message into view.
+    Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(cleanup);
+
+function openAndAsk(question: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Ask NivBot" }));
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: question } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+}
+
+describe("NivBot", () => {
+    it("echoes the returned conversation state on the next turn", async () => {
+        const fetch = mockFetch({ "/nivbot/chat": () => chat() });
+        render(<NivBot contextKey="t" locality="Alpha" />);
+        openAndAsk("What is the rent?");
+        expect(await screen.findByText(/average asking rent/)).toBeTruthy();
+
+        fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "And listings?" } });
+        fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+        await screen.findAllByText(/average asking rent/);
+
+        const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+        expect(bodies[0].state).toBeNull();
+        expect(bodies[0].locality_name).toBe("Alpha");
+        expect(bodies[1].state).toEqual(chat().state);
+    });
+
+    it("shows sources in plain language, without internal table names", async () => {
+        mockFetch({ "/nivbot/chat": () => chat() });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        fireEvent.click(await screen.findByRole("button", { name: "Sources (1)" }));
+        expect(screen.getByText("NIVAAS listing sample")).toBeTruthy();
+        expect(document.body.textContent).not.toContain("feature_store");
+    });
+
+    it("scrolls a new answer to its start, not its end", async () => {
+        const scroll = vi.mocked(Element.prototype.scrollIntoView);
+        mockFetch({ "/nivbot/chat": () => chat() });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        await screen.findByText(/average asking rent/);
+        // The answer and the end of "pending" can land in separate renders; wait for the settled scroll.
+        await waitFor(() => expect(scroll.mock.calls.at(-1)?.[0]).toEqual({ block: "start" }));
+        expect((scroll.mock.contexts.at(-1) as Element).textContent).toContain("average asking rent");
+    });
+
+    it("offers follow-ups for the answer it gave", async () => {
+        mockFetch({ "/nivbot/chat": () => chat({ intent: "comparison", localities: ["Alpha", "Beta"] }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("Compare Alpha and Beta");
+        expect(await screen.findByRole("button", { name: "Which has lower rent?" })).toBeTruthy();
+    });
+
+    it("keeps the question and lets the user retry after an error", async () => {
+        let calls = 0;
+        const fetch = mockFetch({
+            "/nivbot/chat": () => {
+                calls += 1;
+                return calls === 1
+                    ? new Response(JSON.stringify({ detail: "Too many requests." }), { status: 429 })
+                    : chat();
+            },
+        });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        expect((await screen.findByRole("alert")).textContent).toContain("Too many requests.");
+        expect(screen.getByText("rent in Alpha")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByText(/average asking rent/)).toBeTruthy();
+        expect(screen.getAllByText("rent in Alpha")).toHaveLength(1);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("starts over when the page context changes", async () => {
+        mockFetch({ "/nivbot/chat": () => chat() });
+        const view = render(<NivBot contextKey="a" />);
+        openAndAsk("rent in Alpha");
+        await screen.findByText(/average asking rent/);
+        view.rerender(<NivBot contextKey="b" />);
+        expect(screen.queryByText(/average asking rent/)).toBeNull();
+    });
+});
+
+describe("AnswerBody", () => {
+    it("numbers citation markers in citation order and drops unknown ones", () => {
+        const citations = [chat().citations[0]!, { ...chat().citations[0]!, id: "E7" }];
+        const { container } = render(
+            <AnswerBody text={"Rent [E7] and [E1].\n- one [E1]\n- two [E99]"} citations={citations} />,
+        );
+        expect([...container.querySelectorAll("sup")].map((s) => s.textContent)).toEqual(["2", "1", "1"]);
+        expect(container.querySelectorAll("li")).toHaveLength(2);
+        expect(container.textContent).not.toContain("[E");
+    });
+});
+
+describe("formatting", () => {
+    it("never turns a missing accessibility value into zero", () => {
+        const missing = detail({ name: "A" }).accessibility[1]!;
+        expect(accessValue(missing)).toBe("–");
+        expect(accessValue({ ...missing, value: 0, status: "zero_in_source" })).toBe("0");
+    });
+
+    it("maps evidence to readable sources", () => {
+        const base = chat().citations[0]!;
+        expect(sourceLabel({ ...base, source: "feature_store.locality_feature (OpenStreetMap, access-v1)" })).toBe(
+            "OpenStreetMap, mapped places",
+        );
+        expect(sourceLabel({ ...base, kind: "engine", source: "recommendation_engine (x.py)" })).toBe(
+            "NIVAAS recommendation engine",
+        );
+    });
+});

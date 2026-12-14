@@ -1,0 +1,8 @@
+{
+  "version": "holdout_v1",
+  "frozen_at": "2026-12-13T10:00:22+00:00",
+  "sha256": "a46f5ba427f0db2a1039e6d8ef7e6d45612f84fe8f100cc0e228fe96c01d89e2",
+  "cases": 31,
+  "turns": 35,
+  "truth": "core.listing, core.amenity, core.locality_anchor (PostGIS); final_score only for premise cases"
+}

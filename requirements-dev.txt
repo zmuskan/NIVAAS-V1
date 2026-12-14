@@ -1,0 +1,11 @@
+# Development, tests and offline data pipelines. Not needed by the deployed API.
+-r requirements.txt
+
+# tests/integration/test_similarity_equivalence.py compares the engine's
+# cosine similarity with scikit-learn's (skipped when not installed)
+scikit-learn==1.9.0
+
+# Legacy offline loaders: elt/loaders/load_csv.py (pandas) and
+# elt/enrichment/osm_client.py (requests)
+pandas
+requests

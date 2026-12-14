@@ -158,3 +158,9 @@ temp/
 secrets.json
 credentials.json
 service-account.json
+
+# OpenStreetMap API response caches (re-creatable; ODbL data, see docs/06_URBAN_INTELLIGENCE.md)
+data/raw/osm/
+
+# Personal career notes (resume and interview preparation); not part of the project
+career/

@@ -24,6 +24,13 @@ class CorePipelineStats:
         print("=" * 60)
 
 
+SAMPLE_SIZE = 500
+
+
+class SampleMismatchError(RuntimeError):
+    """The database was loaded with a different listing sample."""
+
+
 class CorePipeline:
 
     def __init__(self):
@@ -35,9 +42,20 @@ class CorePipeline:
 
         start = perf_counter()
 
-        records = self.repository.fetch_staging_records(limit=500)
+        self.repository.seed_localities_from_staging()
+
+        records = self.repository.fetch_staging_records(limit=SAMPLE_SIZE)
 
         stats.total_read = len(records)
+
+        mixed = self.repository.loaded_outside_sample(records)
+        if mixed:
+            self.repository.close()
+            raise SampleMismatchError(
+                f"core.listing already holds {mixed} listings outside the deterministic sample, "
+                "usually because this database was loaded under the earlier random order. "
+                "Loading now would mix two samples; build a fresh database instead. Nothing was changed."
+            )
 
         for record in records:
 

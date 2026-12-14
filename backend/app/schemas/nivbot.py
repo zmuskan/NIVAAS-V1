@@ -1,13 +1,66 @@
-from pydantic import BaseModel
-from typing import List
+from typing import Any, List, Optional
+
+from pydantic import BaseModel, Field
+
+
+class ConversationState(BaseModel):
+    """Conversation memory, returned by the server and echoed back by the client.
+
+    The server is stateless: any instance can serve any turn. Treated as
+    untrusted input. Locality names are re-resolved against the database,
+    unknown names are dropped, and every field is bounded.
+    """
+
+    localities: List[str] = Field(default_factory=list, max_length=5)
+    intent: Optional[str] = Field(default=None, max_length=40)
+    attributes: List[str] = Field(default_factory=list, max_length=12)
+    budget_min: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    budget_max: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    budget_qualitative: bool = False
+    lifestyle: Optional[str] = Field(default=None, max_length=40)
+    priority: Optional[str] = Field(default=None, max_length=40)
+    work_area: Optional[str] = Field(default=None, max_length=60)
+    discussed: List[str] = Field(default_factory=list, max_length=12)
+    turns: int = Field(default=0, ge=0, le=100)
+    ranked: List[str] = Field(default_factory=list, max_length=5)
 
 
 class NivBotRequest(BaseModel):
-    question: str
-    locality_name: str = ""
-    mode: str = "locality"
-    compare_names: List[str] = []
+    question: str = Field(min_length=1, max_length=2000)
+    locality_name: str = Field(default="", max_length=150)
+    mode: str = Field(default="locality", max_length=20)
+    compare_names: List[str] = Field(default_factory=list, max_length=10)
+    state: Optional[ConversationState] = None
+
+
+class Citation(BaseModel):
+    id: str
+    kind: str
+    group: str
+    locality: Optional[str] = None
+    field: str
+    label: str
+    value: Any = None
+    display: str
+    source: str
+    as_of: Optional[str] = None
+    note: Optional[str] = None
 
 
 class NivBotResponse(BaseModel):
     answer: str
+    intent: str
+    rewritten_query: str
+    localities: List[str]
+    is_followup: bool
+    citations: List[Citation]
+    evidence: List[Citation]
+    unavailable: List[str]
+    grounded: bool
+    provider: str
+    model: Optional[str] = None
+    fallback_reason: Optional[str] = None
+    validation: dict
+    state: ConversationState
+    trace_id: str
+    timings_ms: dict
