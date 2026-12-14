@@ -102,8 +102,11 @@ export function NivBot({
     };
 
     const last = messages[messages.length - 1];
-    const suggestions =
-        messages.length === 0 ? starterQuestions(locality, compare) : last?.role === "bot" ? last.suggestions : [];
+    // Follow-ups are fixed per answer type, so leave out any the user has already asked.
+    const asked = new Set(messages.flatMap((m) => (m.role === "user" ? [m.text.toLowerCase()] : [])));
+    const suggestions = (
+        messages.length === 0 ? starterQuestions(locality, compare) : last?.role === "bot" ? last.suggestions : []
+    ).filter((q) => !asked.has(q.toLowerCase()));
 
     return (
         <>

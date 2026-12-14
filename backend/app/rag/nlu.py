@@ -600,8 +600,11 @@ class QueryParser:
         ranked_refs = [r for r in (self.gazetteer.resolve_name(n) for n in ranked_names) if r]
         # After a city-wide ranking, "what about parks?" asks for another
         # ranking, not a comparison of the five localities just listed.
+        # "How is the rent score calculated?" names an attribute too, but
+        # starts a methodology question and must not continue the ranking.
+        asks_method = bool(_HELP_RE.search(t) or _METHOD_RE.search(t) or _PROVENANCE_RE.search(t))
         ranking_followup = bool(state and state.intent == "ranking" and elliptical and not pronoun
-                                and not self._adds_constraints(pq))
+                                and not asks_method and not self._adds_constraints(pq))
         compare_refs = [r for r in (self.gazetteer.resolve_name(n) for n in (compare_names or [])[:5]) if r]
         page_ref = self.gazetteer.resolve_name(page_locality) if page_locality else None
 

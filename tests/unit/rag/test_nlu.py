@@ -188,6 +188,19 @@ def test_elliptical_followup_to_ranking_is_a_new_ranking(parser):
     assert pq.intent == "ranking" and names(pq) == [] and pq.attributes == ["parks"]
 
 
+@pytest.mark.parametrize("text", [
+    "How is the NIVAAS score calculated?",  # a starter suggestion in the UI
+    "How is the rent score calculated?",
+    "What does the NIVAAS score mean?",
+])
+def test_methodology_question_after_ranking_is_not_a_ranking(parser, text):
+    # Found in browser testing: after "Which localities have the best metro
+    # access?", these were answered with a ranking instead of the formula.
+    state = Turn(localities=["Hsr Layout", "Btm Layout"], intent="ranking", attributes=["metro"])
+    pq = parser.parse(text, state)
+    assert pq.intent == "methodology" and not pq.continues_ranking
+
+
 @pytest.mark.parametrize("text, attrs, weak", [
     ("Which areas have limited public transportation?", ["metro", "bus"], True),
     ("localities with the best amenities", ["healthcare", "grocery", "restaurants", "parks"], False),

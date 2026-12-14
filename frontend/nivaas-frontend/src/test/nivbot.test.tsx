@@ -62,6 +62,14 @@ describe("NivBot", () => {
         expect(await screen.findByRole("button", { name: "Which has lower rent?" })).toBeTruthy();
     });
 
+    it("does not offer a follow-up the user has already asked", async () => {
+        mockFetch({ "/nivbot/chat": () => chat({ intent: "comparison", localities: ["Alpha", "Beta"] }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("which has lower rent?");
+        expect(await screen.findByRole("button", { name: "What about hospitals?" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Which has lower rent?" })).toBeNull();
+    });
+
     it("keeps the question and lets the user retry after an error", async () => {
         let calls = 0;
         const fetch = mockFetch({

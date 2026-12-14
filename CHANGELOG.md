@@ -13,6 +13,12 @@
   the NivBot button no longer covers the footer; Find no longer offers a "No preference" option the engine did
   not implement; the locality page states that 0.595 of the NIVAAS score reflects listing volume.
 - Database pool disables prepared statements (Supabase transaction pooler).
+- NivBot: a methodology question asked right after a ranking ("How is the NIVAAS score calculated?", one of the
+  starter suggestions) is answered with the formula instead of another ranking.
+- NivBot panel: follow-up suggestions leave out questions already asked in the conversation.
+- README rewritten: data pipeline, feature engineering, evaluation methodology, testing, deployment architecture
+  and API sections; the amenity count is the 20,651 OpenStreetMap objects (128 legacy rows without a source are
+  no longer counted).
 - Docs: deployment checklist (`docs/07_DEPLOYMENT.md`), demonstration script (`docs/08_DEMO.md`), Mermaid
   architecture diagram, release evaluation results; removed the inaccurate architecture diagram and the demo
   video of the retired UI.
