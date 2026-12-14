@@ -5,10 +5,11 @@ tables NivBot uses:
 
 * rent, listings and the platform scores from feature_store.locality_feature,
 * the city-wide rank by final_score (the score the recommendation engine uses),
-* accessibility values with their status and missing-value reason from
-  feature_store.locality_feature_status (labels from backend.app.rag.access),
+* accessibility values with their status and missing-value reason, read by
+  backend.app.rag.access.fetch_values (from feature_store.locality_feature_status,
+  or derived from the values on a database without that table),
 * the OpenStreetMap reference point from core.locality_anchor, only when the
-  match is usable (resolved, high or medium confidence).
+  match is usable (resolved, high or medium confidence) and the table exists.
 
 overall_score is still returned for API compatibility; the pages use final_score.
 """
@@ -19,6 +20,7 @@ from typing import Any
 
 from psycopg.rows import dict_row
 
+from backend.app.rag import access
 from backend.app.rag.access import ACCESS_FEATURES, STATUS_REASON
 from backend.app.rag.evidence import FINAL_SCORE_WEIGHTS
 
@@ -37,12 +39,6 @@ WHERE f.feature_name = ANY(%(features)s)
   {where}
 """
 
-_STATUS_SQL = """
-SELECT s.locality_id::text, s.feature_name, s.status, s.reason, s.computed_at, s.source_snapshot_at
-FROM feature_store.locality_feature_status s
-WHERE s.locality_id = ANY(%(ids)s::uuid[]) AND s.feature_name = ANY(%(features)s)
-"""
-
 _ANCHOR_SQL = """
 SELECT ST_Y(anchor) AS lat, ST_X(anchor) AS lon, confidence, source_name, source
 FROM core.locality_anchor
@@ -54,10 +50,6 @@ SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY li.rent_amount)::float AS med
 FROM core.listing li JOIN core.property p USING (property_id)
 WHERE p.locality_id = %s
 """
-
-
-def _status_table_present(conn) -> bool:
-    return conn.execute("SELECT to_regclass('feature_store.locality_feature_status') IS NOT NULL").fetchone()[0]
 
 
 def _pivot(rows) -> dict[str, dict[str, Any]]:
@@ -80,13 +72,7 @@ def _ranks(items: dict[str, dict[str, Any]]) -> None:
 
 
 def _access(conn, ids: list[str], features) -> dict[str, dict[str, dict[str, Any]]]:
-    if not ids or not _status_table_present(conn):
-        return {}
-    out: dict[str, dict[str, dict[str, Any]]] = {}
-    with conn.cursor(row_factory=dict_row) as cur:
-        for r in cur.execute(_STATUS_SQL, {"ids": ids, "features": list(features)}).fetchall():
-            out.setdefault(r["locality_id"], {})[r["feature_name"]] = r
-    return out
+    return access.fetch_values(conn, ids, list(features))
 
 
 def list_localities(conn) -> list[dict[str, Any]]:
@@ -137,7 +123,7 @@ def locality_detail(conn, name: str) -> dict[str, Any] | None:
         lid = match["locality_id"]
         rows = cur.execute(_FEATURES_SQL.format(where="AND l.locality_id = %(id)s"),
                            {"features": list(SCORE_FEATURES) + list(ACCESS_FEATURES), "id": lid}).fetchall()
-        anchor = cur.execute(_ANCHOR_SQL, (lid,)).fetchone()
+        anchor = cur.execute(_ANCHOR_SQL, (lid,)).fetchone() if access.anchor_table_present(conn) else None
         median = cur.execute(_MEDIAN_SQL, (lid,)).fetchone()
     item = _pivot(rows)[lid]
     status = _access(conn, [lid], ACCESS_FEATURES).get(lid, {})

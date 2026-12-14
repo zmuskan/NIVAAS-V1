@@ -43,7 +43,39 @@ postgresql://nivaas_api.<project-ref>:<password>@aws-0-<region>.pooler.supabase.
 Port 5432 is session mode; 6543 (transaction mode) also works, because the API's connection pool disables
 server-side prepared statements (`backend/app/database.py`).
 
-### 2.2 Check the current state first
+### 2.2 The production database as it is (December 2026)
+
+Production is an existing Supabase database of the same lineage as the local one (same `locality_id` values). It
+holds the 1,122 localities, 500 listings, 460 properties, 20,779 amenities and all 29 feature names of
+`feature_store.locality_feature` (183 scored localities; 100 with accessibility values). It does **not** have
+`metadata.schema_migration`, `core.locality_anchor`, `core.admin_ward`, `feature_store.locality_feature_status`,
+`feature_store.feature_definition` or `metadata.pipeline_run`.
+
+**No database change is needed to deploy the current code on it.** The API reads only `core`, `feature_store` and
+`analytics`. Without (or with an empty) `locality_feature_status` it takes each accessibility status from the stored
+value. That is exact for every measured value: `elt/features/locality.py` stores a value only when the status is
+`ok` or `zero_in_source`, and `zero_in_source` is a count of 0. The two things it cannot reproduce:
+
+- why a value is missing: shown as `not_computed`, "no measured value is recorded for this locality";
+- the map reference point: without `core.locality_anchor`, locality pages show no map pin (`location: null`).
+
+`tests/integration/test_access_without_status_table.py` checks, on the local database, that the derived path returns
+the same values, statuses, rankings and `/localities` response as the status-table path.
+
+Read-only checks before deploying (Supabase SQL editor):
+
+```sql
+SELECT feature_name, count(*) FROM feature_store.locality_feature GROUP BY 1 ORDER BY 1;  -- 29 rows; final_score 183
+SELECT to_regclass('feature_store.locality_feature_status'), to_regclass('core.locality_anchor');
+SELECT to_regclass('analytics.locality_metrics'), to_regclass('analytics.locality_mapping');   -- both must exist
+```
+
+**Do not run `db/migrate.py` against production for this release.** Rehearsed on a copy of a production-shaped
+database it completes and changes no existing row, but it adds empty anchor and status tables and does not bring
+back map pins or missing-value reasons. Those need the rows of `core.locality_anchor` and
+`feature_store.locality_feature_status` copied from the local database, as a separate, approved step.
+
+### 2.2.1 Check the migration state
 
 ```bash
 DATABASE_URL='<owner url>' python db/migrate.py --status
@@ -153,6 +185,11 @@ hosted model or tracing, and then also set `LLM_PROVIDER=gemini`.
 | Build command | `npm run build` |
 | Output directory | `dist` |
 | Environment variable | `VITE_API_BASE_URL=https://<render-service>.onrender.com` (no trailing slash) |
+
+`VITE_API_BASE_URL` is required. Without it the bundle would call `http://localhost:8000` (the development default
+in `src/lib/api.ts`), which is how the first v2 deploy failed. A production build on Vercel or CI (`VERCEL` or
+`CI` set) now **fails** when the value is missing, not an http(s) URL, or a loopback address (`apiBaseCheck.ts`),
+so a misconfigured build never replaces the live deployment. A local `npm run build` only prints a warning.
 
 `vercel.json` rewrites every path to `index.html` so deep links such as `/locality/hsr-layout` load.
 `VITE_*` values are compiled into the public bundle: never put a secret in one. Production builds include source

@@ -241,14 +241,34 @@ def test_methodology_answers_show_no_source_paths(pipeline, q):
     assert not re.search(r"\.py\b|backend/|Source:", out.answer)
 
 
+def status_table(db) -> bool:
+    """Same rule as backend.app.rag.access.tables_present; without it a stored value is a measured one."""
+    if db.execute("SELECT to_regclass('feature_store.locality_feature_status')").fetchone()[0] is None:
+        return False
+    return db.execute("SELECT EXISTS (SELECT 1 FROM feature_store.locality_feature_status)").fetchone()[0]
+
+
 def test_coverage_counts_verified_locations_by_measured_features(db, pipeline):
-    statuses = db.execute(
-        """SELECT s.locality_id, array_agg(DISTINCT s.status)
-           FROM feature_store.locality_feature_status s
-           JOIN feature_store.locality_feature f ON f.locality_id = s.locality_id AND f.feature_name = 'final_score'
-           GROUP BY s.locality_id""").fetchall()
-    verified = [set(st) for _, st in statuses if not set(st) & {"missing_anchor", "low_confidence_anchor"}]
-    full = sum(1 for st in verified if st <= {"ok", "zero_in_source"})
+    if status_table(db):
+        statuses = db.execute(
+            """SELECT s.locality_id, array_agg(DISTINCT s.status)
+               FROM feature_store.locality_feature_status s
+               JOIN feature_store.locality_feature f
+                 ON f.locality_id = s.locality_id AND f.feature_name = 'final_score'
+               GROUP BY s.locality_id""").fetchall()
+        verified = [set(st) for _, st in statuses if not set(st) & {"missing_anchor", "low_confidence_anchor"}]
+        full = sum(1 for st in verified if st <= {"ok", "zero_in_source"})
+    else:
+        # Localities with at least one accessibility value; "full" when measured on all of them.
+        from backend.app.rag.access import ACCESS_FEATURES
+
+        counts = [n for (n,) in db.execute(
+            """SELECT count(a.feature_name) FROM feature_store.locality_feature sc
+               LEFT JOIN feature_store.locality_feature a
+                 ON a.locality_id = sc.locality_id AND a.feature_name = ANY(%s)
+               WHERE sc.feature_name = 'final_score' GROUP BY sc.locality_id""", (list(ACCESS_FEATURES),))]
+        verified = [n for n in counts if n > 0]
+        full = sum(1 for n in verified if n == len(ACCESS_FEATURES))
     out = ask(pipeline, "Which localities have insufficient data?")
     assert out.intent == "data_coverage" and out.grounded
     loc = next(e for e in out.evidence if e["field"] == "location_status")
@@ -263,6 +283,10 @@ def test_access_ranking_states_its_measured_denominator(db, pipeline):
     measured = db.execute(
         """SELECT count(*) FROM feature_store.locality_feature_status s
            JOIN feature_store.locality_feature f ON f.locality_id = s.locality_id AND f.feature_name = 'final_score'
-           WHERE s.feature_name = 'nearest_metro_station_m' AND s.status IN ('ok', 'zero_in_source')""").fetchone()[0]
+           WHERE s.feature_name = 'nearest_metro_station_m' AND s.status IN ('ok', 'zero_in_source')"""
+        if status_table(db) else
+        """SELECT count(*) FROM feature_store.locality_feature v
+           JOIN feature_store.locality_feature f ON f.locality_id = v.locality_id AND f.feature_name = 'final_score'
+           WHERE v.feature_name = 'nearest_metro_station_m'""").fetchone()[0]
     assert definition["display"].startswith(f"the {measured} of ")
     assert "scored localities with a measured value" in definition["display"]

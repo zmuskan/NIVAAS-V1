@@ -106,7 +106,27 @@ def test_weak_end_ranking_and_missing_data_wording(pipeline):
     assert "(rent score)" in rec.answer  # priority fit uses the affordability priority
     assert " data: no verified" not in rec.answer or "has no data on" in rec.answer
 
+def status_table(db) -> bool:
+    """Same rule as backend.app.rag.access.tables_present: the status table exists and holds rows.
+
+    Without it (the production database) the expected values below come from
+    the stored values alone: a stored value is a measured one.
+    """
+    if db.execute("SELECT to_regclass('feature_store.locality_feature_status')").fetchone()[0] is None:
+        return False
+    return db.execute("SELECT EXISTS (SELECT 1 FROM feature_store.locality_feature_status)").fetchone()[0]
+
+
 def _access_status(db, name, feature_name):
+    if not status_table(db):
+        row = db.execute(
+            """SELECT f.feature_value FROM core.locality l
+               JOIN feature_store.locality_feature sc
+                 ON sc.locality_id = l.locality_id AND sc.feature_name = 'final_score'
+               LEFT JOIN feature_store.locality_feature f
+                 ON f.locality_id = l.locality_id AND f.feature_name = %s
+               WHERE l.name = %s""", (feature_name, name)).fetchone()
+        return None if row is None else ("ok" if row[0] is not None else "not_computed", row[0])
     row = db.execute(
         """SELECT s.status, f.feature_value FROM feature_store.locality_feature_status s
            JOIN core.locality l USING (locality_id)
@@ -138,10 +158,15 @@ def test_accessibility_ranking_uses_only_measured_localities(db, pipeline):
     listed = {e["locality"] for e in out.evidence if "combined rank #" in e["label"]}
     assert listed
     for feature_name in ("hospitals_2km", "supermarkets_1km"):
-        measured = [v for (v,) in db.execute(
+        measured_sql = (
             """SELECT f.feature_value FROM feature_store.locality_feature f
                JOIN feature_store.locality_feature_status s USING (locality_id, feature_name)
-               WHERE f.feature_name = %s AND s.status IN ('ok', 'zero_in_source')""", (feature_name,))]
+               WHERE f.feature_name = %s AND s.status IN ('ok', 'zero_in_source')""" if status_table(db) else
+            """SELECT f.feature_value FROM feature_store.locality_feature f
+               JOIN feature_store.locality_feature sc
+                 ON sc.locality_id = f.locality_id AND sc.feature_name = 'final_score'
+               WHERE f.feature_name = %s""")
+        measured = [v for (v,) in db.execute(measured_sql, (feature_name,))]
         for e in [e for e in out.evidence if e["field"] == feature_name]:
             status, value = _access_status(db, e["locality"], feature_name)
             assert status in ("ok", "zero_in_source") and value == pytest.approx(e["value"])
@@ -159,6 +184,14 @@ def test_missing_accessibility_is_explained_never_zero(db, pipeline):
     row = db.execute(
         """SELECT l.name FROM feature_store.locality_feature_status s JOIN core.locality l USING (locality_id)
            WHERE s.feature_name = 'nearest_metro_station_m' AND s.status = 'missing_anchor'
+           ORDER BY l.name LIMIT 1""" if status_table(db) else
+        # A scored locality with no metro value at all.
+        """SELECT l.name FROM core.locality l
+           JOIN feature_store.locality_feature sc
+             ON sc.locality_id = l.locality_id AND sc.feature_name = 'final_score'
+           WHERE NOT EXISTS (SELECT 1 FROM feature_store.locality_feature a
+                             WHERE a.locality_id = l.locality_id
+                               AND a.feature_name IN ('nearest_metro_station_m', 'metro_stations_1km'))
            ORDER BY l.name LIMIT 1""").fetchone()
     if row is None:
         pytest.skip("no locality without an anchor")

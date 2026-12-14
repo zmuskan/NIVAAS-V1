@@ -5,6 +5,15 @@ comes from feature_store.locality_feature_status, so NivBot can say "no
 verified location for this name" rather than "no data". Both are written by
 elt/features/locality.py. These features are descriptive only: they never
 enter the final score or the recommendation engine.
+
+A database can hold the values without the status table, or with it empty
+(production received the feature rows but not migration 004's tables). Then
+the status of each value is derived from the value itself, which is exact for
+measured values:
+elt/features/locality.py writes a value only when its status is ok or
+zero_in_source, and zero_in_source is exactly "a count of 0". What cannot be
+derived is the reason a value is missing; those features are reported as
+not_computed with a plain reason instead of a guessed one.
 """
 
 from __future__ import annotations
@@ -98,7 +107,10 @@ STATUS_REASON = {
     "low_confidence_anchor": "the locality's OpenStreetMap location match is low confidence",
     "outside_coverage": "it lies outside the area whose amenities were ingested",
     "ingestion_failed": "the latest OpenStreetMap refresh for this category failed",
+    "not_computed": "no measured value is recorded for this locality",
 }
+_MEASURED = {"ok", "zero_in_source"}
+_COUNT_FEATURES = [f.name for f in ACCESS_FEATURES.values() if f.unit == "count"]
 
 
 def display(feature: str, value: float) -> str:
@@ -112,36 +124,66 @@ def display(feature: str, value: float) -> str:
 # Retrieval (fixed templates; feature names come from ACCESS_FEATURES only)
 # ---------------------------------------------------------------------------
 
-_VALUES_SQL = """
+# Each query has two forms: one reading feature_store.locality_feature_status
+# (written with the values by elt/features/locality.py), and a "derived" one
+# for databases without that table, which takes the status from the value
+# (see the module docstring). Both return the same columns.
+
+_ANCHOR_JOIN = "LEFT JOIN core.locality_anchor la ON la.locality_id = s.locality_id"
+_ANCHOR_COLS = "la.confidence, la.source_name"
+_NO_ANCHOR_COLS = "NULL::text AS confidence, NULL::text AS source_name"
+
+_VALUES_SQL_TEMPLATE = """
 SELECT s.locality_id::text, l.name, s.feature_name, s.status, s.reason,
        f.feature_value, s.computed_at, s.source_snapshot_at,
-       la.confidence, la.source_name
+       {anchor_cols}
 FROM feature_store.locality_feature_status s
 JOIN core.locality l ON l.locality_id = s.locality_id
 LEFT JOIN feature_store.locality_feature f
        ON f.locality_id = s.locality_id AND f.feature_name = s.feature_name
-LEFT JOIN core.locality_anchor la ON la.locality_id = s.locality_id
-WHERE s.locality_id = ANY(%s::uuid[]) AND s.feature_name = ANY(%s)
+{anchor_join}
+WHERE s.locality_id = ANY(%(ids)s::uuid[]) AND s.feature_name = ANY(%(features)s)
 """
+
+# One row per requested (locality, feature), measured or not, like the status table.
+_VALUES_DERIVED_SQL = """
+SELECT l.locality_id::text, l.name, x.feature_name,
+       CASE WHEN f.feature_value IS NULL THEN 'not_computed'
+            WHEN f.feature_value = 0 AND x.feature_name = ANY(%(counts)s) THEN 'zero_in_source'
+            ELSE 'ok' END AS status,
+       CASE WHEN f.feature_value IS NULL THEN %(reason)s END AS reason,
+       f.feature_value, f.computed_at, NULL::timestamptz AS source_snapshot_at,
+       NULL::text AS confidence, NULL::text AS source_name
+FROM core.locality l
+CROSS JOIN unnest(%(features)s::text[]) AS x(feature_name)
+LEFT JOIN feature_store.locality_feature f
+       ON f.locality_id = l.locality_id AND f.feature_name = x.feature_name
+WHERE l.locality_id = ANY(%(ids)s::uuid[])
+"""
+
+_STATUS_JOIN = """JOIN feature_store.locality_feature_status s
+  ON s.locality_id = f.locality_id AND s.feature_name = f.feature_name
+ AND s.status IN ('ok', 'zero_in_source')"""
+# Without the status table: a stored value is a measured value; scored localities only.
+_SCORED_ONLY = """JOIN feature_store.locality_feature fs
+  ON fs.locality_id = f.locality_id AND fs.feature_name = 'final_score'"""
 
 _RANK_SQL_TEMPLATE = """
 SELECT l.name, f.locality_id::text, f.feature_value AS value, f.computed_at
 FROM feature_store.locality_feature f
-JOIN feature_store.locality_feature_status s
-  ON s.locality_id = f.locality_id AND s.feature_name = f.feature_name
+{measured_join}
 JOIN core.locality l ON l.locality_id = f.locality_id
-WHERE f.feature_name = %s AND s.status IN ('ok', 'zero_in_source')
+WHERE f.feature_name = %s
 ORDER BY f.feature_value {direction}, l.name
 LIMIT %s
 """
 
-_MEASURED_SQL = """
+_MEASURED_SQL_TEMPLATE = """
 SELECT l.name, f.locality_id::text, f.feature_name, f.feature_value AS value, f.computed_at
 FROM feature_store.locality_feature f
-JOIN feature_store.locality_feature_status s
-  ON s.locality_id = f.locality_id AND s.feature_name = f.feature_name
+{measured_join}
 JOIN core.locality l ON l.locality_id = f.locality_id
-WHERE f.feature_name = ANY(%s) AND s.status IN ('ok', 'zero_in_source')
+WHERE f.feature_name = ANY(%s)
 """
 
 _COVERAGE_SQL = """
@@ -149,19 +191,53 @@ SELECT COUNT(*) FILTER (WHERE status IN ('ok', 'zero_in_source')) AS measured, C
 FROM feature_store.locality_feature_status WHERE feature_name = %s
 """
 
+_COVERAGE_DERIVED_SQL = """
+SELECT COUNT(f.locality_id) AS measured, COUNT(*) AS total
+FROM feature_store.locality_feature fs
+LEFT JOIN feature_store.locality_feature f
+       ON f.locality_id = fs.locality_id AND f.feature_name = %s
+WHERE fs.feature_name = 'final_score'
+"""
+
+
+def _present(conn, relation: str) -> bool:
+    return conn.execute("SELECT to_regclass(%s) IS NOT NULL", (relation,)).fetchone()[0]
+
 
 def tables_present(conn) -> bool:
-    return conn.execute("SELECT to_regclass('feature_store.locality_feature_status') IS NOT NULL").fetchone()[0]
+    """True when the status table exists and holds rows; otherwise statuses are derived from the values.
+
+    An empty table (migration 004 applied, features not recomputed) must not
+    hide the stored values, so it counts as absent.
+    """
+    return _present(conn, "feature_store.locality_feature_status") and conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM feature_store.locality_feature_status)").fetchone()[0]
+
+
+def anchor_table_present(conn) -> bool:
+    return _present(conn, "core.locality_anchor")
+
+
+def _measured_join(conn) -> str:
+    return _STATUS_JOIN if tables_present(conn) else _SCORED_ONLY
 
 
 def fetch_values(conn, locality_ids: list[str], features: list[str]) -> dict[str, dict[str, dict[str, Any]]]:
     """{locality_id: {feature: row}} for whitelisted features."""
     features = [f for f in features if f in ACCESS_FEATURES]
-    if not locality_ids or not features or not tables_present(conn):
+    if not locality_ids or not features:
         return {}
+    params = {"ids": locality_ids, "features": features}
+    if tables_present(conn):
+        anchored = anchor_table_present(conn)
+        sql = _VALUES_SQL_TEMPLATE.format(anchor_cols=_ANCHOR_COLS if anchored else _NO_ANCHOR_COLS,
+                                          anchor_join=_ANCHOR_JOIN if anchored else "")
+    else:
+        sql = _VALUES_DERIVED_SQL
+        params |= {"counts": _COUNT_FEATURES, "reason": STATUS_REASON["not_computed"]}
     out: dict[str, dict[str, dict[str, Any]]] = {}
     with conn.cursor(row_factory=dict_row) as cur:
-        for row in cur.execute(_VALUES_SQL, (locality_ids, features)).fetchall():
+        for row in cur.execute(sql, params).fetchall():
             out.setdefault(row["locality_id"], {})[row["feature_name"]] = row
     return out
 
@@ -180,14 +256,17 @@ def ids_for_names(conn, names: list[str]) -> dict[str, str]:
 
 def rank(conn, feature: str, limit: int, weak_end: bool = False) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Top localities on one feature; ``weak_end`` lists the fewest / farthest first."""
-    if feature not in ACCESS_FEATURES or not tables_present(conn):
+    if feature not in ACCESS_FEATURES:
         return [], {"measured": 0, "total": 0}
     best_first = "DESC" if ACCESS_FEATURES[feature].higher_is_better else "ASC"
     direction = ("ASC" if best_first == "DESC" else "DESC") if weak_end else best_first
-    sql = _RANK_SQL_TEMPLATE.format(direction=direction)  # one of two literals
+    with_status = tables_present(conn)
+    # direction is one of two literals; the join one of two constants.
+    sql = _RANK_SQL_TEMPLATE.format(direction=direction,
+                                    measured_join=_STATUS_JOIN if with_status else _SCORED_ONLY)
     with conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(sql, (feature, int(max(1, min(limit, 20))))).fetchall()
-        coverage = cur.execute(_COVERAGE_SQL, (feature,)).fetchone()
+        coverage = cur.execute(_COVERAGE_SQL if with_status else _COVERAGE_DERIVED_SQL, (feature,)).fetchone()
     return rows, dict(coverage)
 
 
@@ -237,10 +316,11 @@ def combine(rows: list[dict[str, Any]], features: list[str], limit: int,
 
 def rank_combined(conn, features: list[str], limit: int, weak_end: bool = False):
     features = [f for f in features if f in ACCESS_FEATURES]
-    if len(features) < 2 or not tables_present(conn):
+    if len(features) < 2:
         return [], 0
+    sql = _MEASURED_SQL_TEMPLATE.format(measured_join=_measured_join(conn))
     with conn.cursor(row_factory=dict_row) as cur:
-        rows = cur.execute(_MEASURED_SQL, (features,)).fetchall()
+        rows = cur.execute(sql, (features,)).fetchall()
     return combine(rows, features, int(max(1, min(limit, 20))), weak_end)
 
 
@@ -358,14 +438,36 @@ GROUP BY l.locality_id, l.name, lc.feature_value
 ORDER BY l.name
 """
 
-_MEASURED = {"ok", "zero_in_source"}
+# Without the status table: 'ok' per measured feature, 'not_computed' per unmeasured one.
+_COVERAGE_REPORT_DERIVED_SQL = """
+SELECT l.locality_id::text, l.name, lc.feature_value AS listings,
+       array_agg(DISTINCT CASE WHEN a.feature_value IS NULL THEN 'not_computed' ELSE 'ok' END) AS statuses,
+       NULL::text AS reason
+FROM feature_store.locality_feature fs
+JOIN core.locality l ON l.locality_id = fs.locality_id
+LEFT JOIN feature_store.locality_feature lc
+       ON lc.locality_id = fs.locality_id AND lc.feature_name = 'listing_count'
+CROSS JOIN unnest(%s::text[]) AS x(feature_name)
+LEFT JOIN feature_store.locality_feature a
+       ON a.locality_id = fs.locality_id AND a.feature_name = x.feature_name
+WHERE fs.feature_name = 'final_score'
+GROUP BY l.locality_id, l.name, lc.feature_value
+ORDER BY l.name
+"""
 
 
 def location_class(statuses: list[str] | None) -> str:
-    """full | partial | outside | missing | low_confidence | none."""
-    st = set(statuses or [])
+    """full | partial | incomplete | outside | missing | low_confidence | none.
+
+    ``incomplete`` (some features measured, no recorded reason for the rest)
+    and ``not_computed`` statuses occur only when statuses are derived from
+    the values, without the status table.
+    """
+    st = set(statuses or []) - {"not_computed"}
     if not st:
         return "none"
+    if "not_computed" in set(statuses or []) and st <= _MEASURED:
+        return "incomplete"
     if "missing_anchor" in st:
         return "missing"
     if "low_confidence_anchor" in st:
@@ -381,20 +483,23 @@ LOCATION_CLASS_TEXT = {
     "full": "have a verified location and are measured on every accessibility feature",
     "partial": ("have a verified location but are measured on only some accessibility features, because part of "
                 "their search area lies beyond the area whose OpenStreetMap amenities were ingested"),
+    "incomplete": "have a verified location but a measured value for only some accessibility features",
     "outside": ("have a verified location but no accessibility measurements, because their search areas lie "
                 "beyond the area whose OpenStreetMap amenities were ingested"),
     "missing": "have no verified OpenStreetMap location",
     "low_confidence": "have only a low-confidence location match",
     "none": "have no accessibility features computed",
 }
-_VERIFIED = ("full", "partial", "outside")
+# Every measured locality has a verified location: elt/features/locality.py
+# computes accessibility features only from a resolved high/medium anchor.
+_VERIFIED = ("full", "partial", "incomplete", "outside")
 
 
 def coverage_report(conn) -> list[dict[str, Any]]:
-    if not tables_present(conn):
-        return []
     with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(_COVERAGE_REPORT_SQL).fetchall()
+        if tables_present(conn):
+            return cur.execute(_COVERAGE_REPORT_SQL).fetchall()
+        return cur.execute(_COVERAGE_REPORT_DERIVED_SQL, (list(ACCESS_FEATURES),)).fetchall()
 
 
 def registry_size(conn) -> int:
@@ -430,7 +535,8 @@ def add_coverage(ev: EvidenceSet, rows: list[dict[str, Any]], min_listings: int,
     if verified:
         parts.append(f"{verified} have a verified location: " + ", ".join(
             f"{by_class[c]} measured on {label}" for c, label in
-            (("full", "every accessibility feature"), ("partial", "some features"), ("outside", "none"))
+            (("full", "every accessibility feature"), ("partial", "some features"),
+             ("incomplete", "some features"), ("outside", "none"))
             if by_class.get(c)) + (", because their search areas extend beyond the area whose OpenStreetMap "
                                    "amenities were ingested" if by_class.get("partial") or by_class.get("outside")
                                    else ""))
@@ -440,7 +546,7 @@ def add_coverage(ev: EvidenceSet, rows: list[dict[str, Any]], min_listings: int,
     ev.add("city_stat", "coverage", None, "location_status", "locality location status", verified,
            "; ".join(parts), src, note="accessibility features exist only for localities with a verified location")
     listed = [r for r in rows if (r["listings"] or 0) >= min_listings]
-    unlocated = [r for r in listed if r["location_class"] not in ("full", "partial")]
+    unlocated = [r for r in listed if r["location_class"] not in ("full", "partial", "incomplete")]
     if listed:
         names = ", ".join(safe_display(r["name"]) for r in unlocated[:10])
         ev.add("city_stat", "coverage", None, "listed_without_location",
