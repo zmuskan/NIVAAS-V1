@@ -31,6 +31,10 @@ class SampleMismatchError(RuntimeError):
     """The database was loaded with a different listing sample."""
 
 
+class SchemaNotMigratedError(RuntimeError):
+    """The database predates migration 007 (nullable property coordinates)."""
+
+
 class CorePipeline:
 
     def __init__(self):
@@ -41,6 +45,13 @@ class CorePipeline:
         stats = CorePipelineStats()
 
         start = perf_counter()
+
+        if not self.repository.coordinates_nullable():
+            self.repository.close()
+            raise SchemaNotMigratedError(
+                "core.property coordinates are still NOT NULL. Run `python db/migrate.py` first "
+                "(migration 007); missing positions are stored as NULL, never (0, 0). Nothing was changed."
+            )
 
         self.repository.seed_localities_from_staging()
 

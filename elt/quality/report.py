@@ -148,7 +148,8 @@ def collect(conn) -> dict:
                (SELECT COUNT(*) FROM staging.staging_listing) AS staged,
                COUNT(*) FILTER (WHERE n >= 5) AS localities_5plus,
                COUNT(*) FILTER (WHERE n = 1) AS localities_single,
-               (SELECT COUNT(*) FROM core.property WHERE latitude = 0 AND longitude = 0) AS properties_zero_coords
+               (SELECT COUNT(*) FROM core.property WHERE latitude = 0 AND longitude = 0) AS properties_zero_coords,
+               (SELECT COUNT(*) FROM core.property WHERE latitude IS NULL) AS properties_no_coords
         FROM lc WHERE locality_id IN {SCORED}""").fetchone()
 
     r["pipeline_runs"] = [dict(zip(("pipeline", "status", "started_at", "duration_s"), row)) for row in
@@ -234,7 +235,8 @@ def to_markdown(r: dict, matrix_file: str) -> str:
     lines += ["", "## Listings", "",
               f"{li['listings']} listings promoted to core (of {li['staged']} staged). Scored localities with "
               f"≥5 listings: {li['localities_5plus']}; with a single listing: {li['localities_single']}. "
-              f"Properties with placeholder (0,0) coordinates: {li['properties_zero_coords']}.",
+              f"Properties without coordinates (NULL): {li['properties_no_coords']}; "
+              f"with a placeholder (0,0) (pre-migration-007 databases): {li['properties_zero_coords']}.",
               "", "## Latest pipeline runs", "", "| pipeline | status | started | duration s |", "|---|---|---|---|",
               *[f"| {p['pipeline']} | {p['status']} | {p['started_at'][:19]} | {p['duration_s']} |"
                 for p in r["pipeline_runs"]]]

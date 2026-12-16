@@ -68,3 +68,42 @@ def test_every_property_route_returns_null_not_zero_coordinates(repo):
         for r in rows:
             assert r["latitude"] in (None,) or float(r["latitude"]) != 0, r
             assert r["longitude"] in (None,) or float(r["longitude"]) != 0, r
+
+
+def test_migration_007_schema_on_the_local_database(repo):
+    """Local database: coordinates are nullable, paired, and never (0, 0)."""
+    conn = repo._conn
+    nullable = dict(conn.execute(
+        """SELECT column_name, is_nullable FROM information_schema.columns
+           WHERE table_schema = 'core' AND table_name = 'property'
+             AND column_name IN ('latitude', 'longitude', 'geometry')""").fetchall())
+    if set(nullable.values()) != {"YES"}:
+        pytest.skip("this database predates migration 007 (production shape)")
+    names = {r[0] for r in conn.execute(
+        "SELECT conname FROM pg_constraint WHERE conrelid = 'core.property'::regclass").fetchall()}
+    assert {"chk_property_coordinates_paired", "chk_property_not_null_island"} <= names
+    assert conn.execute("SELECT COUNT(*) FROM core.property WHERE latitude = 0 AND longitude = 0").fetchone()[0] == 0
+
+
+def test_production_shaped_placeholder_is_still_reported_as_null(repo):
+    """Production keeps the old (0, 0) rows until migration 007 is applied there: the API
+    must report them as missing. Simulated inside a transaction that is rolled back."""
+    from backend.app.config import settings
+    from backend.app.repositories.property_repository import PropertyRepository
+    from backend.app.write_guard import is_local
+
+    if not is_local(settings.DATABASE_URL):
+        pytest.skip("runs only against the local database")
+    repo._conn.rollback()  # end the shared read transaction: it holds a lock the ALTER needs
+    with psycopg.connect(settings.DATABASE_URL, connect_timeout=3) as conn:
+        try:
+            conn.execute("SET lock_timeout = '5s'")
+            conn.execute("ALTER TABLE core.property DROP CONSTRAINT IF EXISTS chk_property_not_null_island")
+            conn.execute("ALTER TABLE core.property DROP CONSTRAINT IF EXISTS chk_property_coordinates_paired")
+            pid = conn.execute("SELECT property_id FROM core.property LIMIT 1").fetchone()[0]
+            conn.execute("UPDATE core.property SET latitude = 0, longitude = 0, "
+                         "geometry = ST_SetSRID(ST_MakePoint(0, 0), 4326) WHERE property_id = %s", (pid,))
+            row = PropertyRepository(conn).get_property(pid)
+            assert row["latitude"] is None and row["longitude"] is None
+        finally:
+            conn.rollback()

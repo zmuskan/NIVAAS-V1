@@ -24,9 +24,9 @@ class PropertyRepository:
             p.bathrooms,
             p.area_sqft,
             p.furnishing_status,
-            -- The listing source has no coordinates; the load stores (0, 0) only because the
-            -- columns are NOT NULL (elt/core/repository.py). Report that as missing, never as
-            -- a position.
+            -- The listing source has no coordinates. Migration 007 stores that as NULL; a database
+            -- without it (production) still holds the old (0, 0) placeholder. Either way the API
+            -- reports missing, never a position.
             CASE WHEN p.latitude = 0 AND p.longitude = 0 THEN NULL ELSE p.latitude END AS latitude,
             CASE WHEN p.latitude = 0 AND p.longitude = 0 THEN NULL ELSE p.longitude END AS longitude,
 

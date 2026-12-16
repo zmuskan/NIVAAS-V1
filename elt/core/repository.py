@@ -115,6 +115,14 @@ class CoreRepository:
             )
             return int(cur.fetchone()[0])
 
+    def coordinates_nullable(self) -> bool:
+        """True once migration 007 has made core.property's coordinates nullable."""
+        row = self._conn.execute(
+            """SELECT is_nullable = 'YES' FROM information_schema.columns
+               WHERE table_schema = 'core' AND table_name = 'property' AND column_name = 'latitude'"""
+        ).fetchone()
+        return bool(row and row[0])
+
     def seed_localities_from_staging(self) -> int:
         """Register every staging locality name in core.locality.
 
@@ -364,16 +372,10 @@ class CoreRepository:
                     f"{record.scrape_run_id}"
                 )
 
-            # Sentinel, not a position: the source has no coordinates and core.property's
-            # latitude/longitude/geometry are NOT NULL. The API reports (0, 0) as null
-            # (backend/app/repositories/property_repository.py); nothing may read it as a place.
-            if record.latitude is None:
-                record.latitude = 0.0
-
-            if record.longitude is None:
-                record.longitude = 0.0
-
-
+            # A missing position stays NULL (migration 007): never a (0, 0) placeholder, and
+            # never half a coordinate pair.
+            if record.latitude is None or record.longitude is None:
+                record.latitude = record.longitude = None
 
             property_id = self.get_or_create_property(
                 locality_name=record.locality,
