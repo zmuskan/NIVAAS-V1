@@ -1,4 +1,4 @@
-import type { AccessFeature, NivBotEvidence } from "@/lib/api";
+import type { AccessFeature, NivBotResponse } from "@/lib/api";
 
 export const NA = "–";
 
@@ -52,12 +52,17 @@ export function accessValue(feature: AccessFeature): string {
     return feature.unit === "m" ? distance(feature.value) : count(feature.value);
 }
 
-/** Plain-language provenance for an evidence item; internal table names stay out of the UI. */
-export function sourceLabel(e: NivBotEvidence): string {
-    if (e.kind === "knowledge") return "NIVAAS methodology notes";
-    if (e.kind === "engine" || e.source.startsWith("recommendation_engine")) return "NIVAAS recommendation engine";
-    if (e.kind === "derived") return "Calculated from the cited figures";
-    if (e.source.includes("OpenStreetMap")) return "OpenStreetMap, mapped places";
-    if (e.kind === "city_stat") return "NIVAAS listing sample, all localities";
-    return "NIVAAS listing sample";
+/**
+ * Why the server fell back to its data-only answer (NivBotResponse.fallback_reason).
+ * Unknown reasons get no note rather than a guess.
+ */
+export function fallbackNote(reason: NivBotResponse["fallback_reason"]): string | null {
+    if (!reason) return null;
+    if (reason === "prompt_injection_detected")
+        return "NivBot ignored instructions in the question and answered from NIVAAS data only.";
+    if (reason === "validation_failed")
+        return "A written draft did not match the NIVAAS figures, so this answer was assembled directly from the data.";
+    if (reason.startsWith("llm_"))
+        return "The writing service was unavailable, so this answer was assembled directly from NIVAAS data.";
+    return null;
 }

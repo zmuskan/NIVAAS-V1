@@ -1,0 +1,66 @@
+{"q": "what information do you store about each locality", "relevant": ["data_coverage#what-nivaas-has-data-for"], "style": "natural"}
+{"q": "data available per area", "relevant": ["data_coverage#what-nivaas-has-data-for"], "style": "keyword"}
+{"q": "so what can you actually tell me about a neighbourhood?", "relevant": ["data_coverage#what-nivaas-has-data-for"], "style": "colloquial"}
+{"q": "where does the amenity data come from", "relevant": ["data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "natural"}
+{"q": "openstreetmap amenities reference point", "relevant": ["data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "keyword"}
+{"q": "do you know if there's a gym or a supermarket close by", "relevant": ["data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "colloquial"}
+{"q": "what does metro_stations_1km mean", "relevant": ["data_coverage#accessibility-feature-definitions", "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "keyword"}
+{"q": "which radius do you use for counting bus stops", "relevant": ["data_coverage#accessibility-feature-definitions", "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "natural"}
+{"q": "is nearest hospital distance measured in metres", "relevant": ["data_coverage#accessibility-feature-definitions", "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "natural"}
+{"q": "crime rate data", "relevant": ["data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"], "style": "keyword"}
+{"q": "how bad is the traffic and air pollution there", "relevant": ["data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"], "style": "colloquial"}
+{"q": "does the area flood during monsoon", "relevant": ["data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"], "style": "colloquial"}
+{"q": "why do you show the number of listings next to rent", "relevant": ["data_coverage#sample-size-and-reliability"], "style": "natural"}
+{"q": "low sample size reliability", "relevant": ["data_coverage#sample-size-and-reliability"], "style": "keyword"}
+{"q": "only one flat listed there, is that average meaningful?", "relevant": ["data_coverage#sample-size-and-reliability"], "style": "colloquial"}
+{"q": "when was the data last refreshed", "relevant": ["data_coverage#freshness"], "style": "natural"}
+{"q": "snapshot date scraped listings", "relevant": ["data_coverage#freshness"], "style": "keyword"}
+{"q": "are these rents current or out of date", "relevant": ["data_coverage#freshness"], "style": "colloquial"}
+{"q": "what is the overall score on the explore page", "relevant": ["data_coverage#overall-score"], "style": "natural"}
+{"q": "overall_score formula 0.40 family", "relevant": ["data_coverage#overall-score"], "style": "keyword"}
+{"q": "is the explore page number the same thing as the final score", "relevant": ["data_coverage#overall-score", "scoring#final-score-platform-composite"], "style": "natural"}
+{"q": "how is average rent computed", "relevant": ["features#average-minimum-and-maximum-rent"], "style": "natural"}
+{"q": "avg_rent min_rent max_rent", "relevant": ["features#average-minimum-and-maximum-rent"], "style": "keyword"}
+{"q": "cheapest and priciest flat in an area", "relevant": ["features#average-minimum-and-maximum-rent"], "style": "colloquial"}
+{"q": "difference between listing count and property count", "relevant": ["features#listing-count-and-property-count"], "style": "natural"}
+{"q": "property_count", "relevant": ["features#listing-count-and-property-count"], "style": "keyword"}
+{"q": "how many places are up for rent", "relevant": ["features#listing-count-and-property-count", "features#inventory-score-availability"], "style": "colloquial"}
+{"q": "how is the rent score calculated", "relevant": ["features#rent-score-affordability"], "style": "natural"}
+{"q": "rent_score normalisation affordability", "relevant": ["features#rent-score-affordability"], "style": "keyword"}
+{"q": "why does a cheap area get a high rent score", "relevant": ["features#rent-score-affordability"], "style": "colloquial"}
+{"q": "what is the inventory score", "relevant": ["features#inventory-score-availability"], "style": "natural"}
+{"q": "inventory threshold listings cap 100", "relevant": ["features#inventory-score-availability", "scoring#why-one-locality-ranks-above-another"], "style": "keyword"}
+{"q": "how many listings does a place need to max out availability", "relevant": ["features#inventory-score-availability", "scoring#why-one-locality-ranks-above-another"], "style": "colloquial"}
+{"q": "what does density score measure", "relevant": ["features#density-score-rental-activity"], "style": "natural"}
+{"q": "rental activity density", "relevant": ["features#density-score-rental-activity"], "style": "keyword"}
+{"q": "is a dense area a busy, packed area?", "relevant": ["features#density-score-rental-activity"], "style": "colloquial"}
+{"q": "how is the student score made", "relevant": ["features#student-score"], "style": "natural"}
+{"q": "student_score 70% rent", "relevant": ["features#student-score"], "style": "keyword"}
+{"q": "why is this area rated good for college kids", "relevant": ["features#student-score", "scoring#lifestyle-and-priority-mapping"], "style": "colloquial"}
+{"q": "how is the family score computed", "relevant": ["features#family-score"], "style": "natural"}
+{"q": "family_score equal inventory", "relevant": ["features#family-score"], "style": "keyword"}
+{"q": "is family suitability based on schools", "relevant": ["features#family-score", "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"], "style": "colloquial"}
+{"q": "rent per square foot", "relevant": ["features#rent-per-square-foot"], "style": "keyword"}
+{"q": "how do you work out price per sqft", "relevant": ["features#rent-per-square-foot"], "style": "natural"}
+{"q": "which area gives the most space for the money", "relevant": ["features#rent-per-square-foot"], "style": "colloquial"}
+{"q": "bhk distribution and furnishing breakdown", "relevant": ["features#home-mix-bhk-furnishing-property-type"], "style": "keyword"}
+{"q": "what share of homes are apartments versus independent houses", "relevant": ["features#home-mix-bhk-furnishing-property-type"], "style": "natural"}
+{"q": "are there many 1bhk places or mostly bigger ones", "relevant": ["features#home-mix-bhk-furnishing-property-type"], "style": "colloquial"}
+{"q": "what are the final score weights", "relevant": ["scoring#final-score-platform-composite"], "style": "keyword"}
+{"q": "how is the NIVAAS score worked out", "relevant": ["scoring#final-score-platform-composite"], "style": "natural"}
+{"q": "is the 90 out of 100 the same for everybody", "relevant": ["scoring#final-score-platform-composite"], "style": "colloquial"}
+{"q": "why is one area ranked higher than another", "relevant": ["scoring#why-one-locality-ranks-above-another", "scoring#final-score-platform-composite"], "style": "natural"}
+{"q": "component contribution weight times value", "relevant": ["scoring#why-one-locality-ranks-above-another"], "style": "keyword"}
+{"q": "what pushes a locality up the city ranking", "relevant": ["scoring#why-one-locality-ranks-above-another", "scoring#final-score-platform-composite"], "style": "colloquial"}
+{"q": "how does the recommendation engine score localities", "relevant": ["scoring#recommendation-engine-personalised-ranking"], "style": "natural"}
+{"q": "match score formula priority lifestyle weights", "relevant": ["scoring#recommendation-engine-personalised-ranking"], "style": "keyword"}
+{"q": "why is my match score different from the nivaas score", "relevant": ["scoring#recommendation-engine-personalised-ranking", "scoring#final-score-platform-composite"], "style": "colloquial"}
+{"q": "how much does budget weigh in the match", "relevant": ["scoring#budget-fit"], "style": "natural"}
+{"q": "budget fit formula", "relevant": ["scoring#budget-fit"], "style": "keyword"}
+{"q": "does staying well under my budget rank an area higher", "relevant": ["scoring#budget-fit"], "style": "colloquial"}
+{"q": "what does the quiet priority use", "relevant": ["scoring#lifestyle-and-priority-mapping"], "style": "natural"}
+{"q": "couple lifestyle score 0.5 family density", "relevant": ["scoring#lifestyle-and-priority-mapping"], "style": "keyword"}
+{"q": "how do you decide what suits a young professional", "relevant": ["scoring#lifestyle-and-priority-mapping"], "style": "colloquial"}
+{"q": "how much is the work area bonus", "relevant": ["scoring#commute-bonus"], "style": "natural"}
+{"q": "commute bonus clusters", "relevant": ["scoring#commute-bonus"], "style": "keyword"}
+{"q": "do you account for travel time to my office", "relevant": ["scoring#commute-bonus"], "style": "colloquial"}

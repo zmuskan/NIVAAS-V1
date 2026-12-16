@@ -6,7 +6,7 @@ import ComparePage from "@/pages/ComparePage";
 import ExplorePage from "@/pages/ExplorePage";
 import FindPage from "@/pages/FindPage";
 import LocalityPage from "@/pages/LocalityPage";
-import { chat, detail, mockFetch, recommendation, summary } from "@/test/fixtures";
+import { chat, detail, list, mockFetch, options, recommendation, summary } from "@/test/fixtures";
 
 function Where() {
     const location = useLocation();
@@ -29,14 +29,6 @@ function renderAt(path: string) {
 
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
-
-const options = {
-    work_areas: [{ key: "electronic_city", label: "Electronic City", localities: [] }],
-    lifestyles: ["student", "family", "couple", "professional", "young professional"],
-    priorities: ["affordable", "choices", "active", "quiet"],
-    weights: {},
-    not_considered: [],
-};
 
 describe("Explore", () => {
     const rows = [
@@ -65,7 +57,7 @@ describe("Explore", () => {
             .map((c) => c.textContent);
 
     it("shows missing amenity values as a dash, never zero, and sorts them last", async () => {
-        mockFetch({ "/localities": () => ({ items: rows, total: 3 }) });
+        mockFetch({ "/localities": () => list(rows) });
         renderAt("/explore");
         expect(await screen.findByText("Alpha")).toBeTruthy();
         expect(names()).toEqual(["Alpha", "Beta", "Gamma"]);
@@ -82,7 +74,7 @@ describe("Explore", () => {
         const many = Array.from({ length: 60 }, (_, i) =>
             summary({ locality: `Place ${String(i).padStart(2, "0")}`, final_score: 90 - i, final_rank: i + 1 }),
         );
-        mockFetch({ "/localities": () => ({ items: many, total: 60 }) });
+        mockFetch({ "/localities": () => list(many) });
         renderAt("/explore");
         await screen.findByText("Place 00");
         expect(names()).toHaveLength(25);
@@ -96,7 +88,7 @@ describe("Explore", () => {
     });
 
     it("filters by name, sample size and amenity coverage", async () => {
-        mockFetch({ "/localities": () => ({ items: rows, total: 3 }) });
+        mockFetch({ "/localities": () => list(rows) });
         renderAt("/explore");
         await screen.findByText("Alpha");
         fireEvent.click(screen.getByLabelText("At least 5 listings"));
@@ -107,8 +99,25 @@ describe("Explore", () => {
         expect(screen.getByText("No locality matches these filters")).toBeTruthy();
     });
 
+    it("takes the small-sample threshold from the backend, not a frontend constant", async () => {
+        mockFetch({ "/localities": () => list(rows, 8) });
+        renderAt("/explore");
+        await screen.findByText("Alpha");
+        expect(screen.getByLabelText("At least 8 listings")).toBeTruthy();
+        expect(screen.getByText(/Fewer than 8 listings: rent and scores/)).toBeTruthy();
+    });
+
+    it("shows a contract error instead of rendering a malformed response", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockFetch({ "/localities": () => ({ items: [{ locality: "Alpha", avg_rent: "cheap" }], total: 1 }) });
+        renderAt("/explore");
+        expect(await screen.findByText(/unexpected format/)).toBeTruthy();
+        expect(screen.queryByRole("table")).toBeNull();
+        error.mockRestore();
+    });
+
     it("builds a comparison link from selected rows", async () => {
-        mockFetch({ "/localities": () => ({ items: rows, total: 3 }) });
+        mockFetch({ "/localities": () => list(rows) });
         renderAt("/explore");
         await screen.findByText("Alpha");
         fireEvent.click(screen.getByLabelText("Compare Alpha"));
@@ -123,7 +132,7 @@ describe("Explore", () => {
         mockFetch({
             "/localities": () => {
                 calls += 1;
-                return calls === 1 ? new Response("{}", { status: 500 }) : { items: rows, total: 3 };
+                return calls === 1 ? new Response("{}", { status: 500 }) : list(rows);
             },
         });
         renderAt("/explore");
@@ -197,6 +206,37 @@ describe("Find", () => {
         expect(JSON.parse(String(post?.[1]?.body)).priority).toBe("choices");
     });
 
+    it("describes each choice with the engine's own term, not a frontend copy", async () => {
+        mockFetch({
+            "/recommend/options": () => ({
+                ...options,
+                priority_details: { ...options.priority_details, affordable: "engine rent term" },
+                lifestyle_details: { ...options.lifestyle_details, family: "engine family term" },
+                commute_bonus: 12,
+            }),
+        });
+        renderAt("/find");
+        expect(await screen.findByText(/Priority term: engine rent term\./)).toBeTruthy();
+        expect(screen.getByText(/neutral \(50\)/)).toBeTruthy();
+        expect(screen.getByText(/fixed bonus of 12 points/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("Who is moving"), { target: { value: "family" } });
+        expect(screen.getByText("Lifestyle term: engine family term.")).toBeTruthy();
+    });
+
+    it("uses the engine's default priority when the backend changes it", async () => {
+        const fetch = mockFetch({
+            "/recommend/options": () => ({ ...options, default_priority: "affordable" }),
+            "/recommend": () => recommendation,
+        });
+        renderAt("/find");
+        fireEvent.click(await screen.findByRole("button", { name: "Under ₹15k" }));
+        expect((screen.getByLabelText(/Lower rent/) as HTMLInputElement).checked).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Show matches" }));
+        await screen.findByRole("link", { name: "Alpha" });
+        const post = fetch.mock.calls.find(([url, init]) => String(url).endsWith("/recommend") && init?.method === "POST");
+        expect(JSON.parse(String(post?.[1]?.body)).priority).toBe("affordable");
+    });
+
     it("explains an empty result instead of showing nothing", async () => {
         mockFetch({
             "/recommend/options": () => options,
@@ -204,6 +244,7 @@ describe("Find", () => {
         });
         renderAt("/find?min=0&max=5000");
         expect(await screen.findByText("No locality matched this budget")).toBeTruthy();
+        expect(screen.getByText(/Below ₹60,000 the engine skips localities with fewer than 5 listings/)).toBeTruthy();
     });
 
     it("starts NivBot from this search, so the first question refers to its ranking", async () => {
@@ -247,6 +288,18 @@ describe("Locality", () => {
         expect(screen.getByText("1.2 km")).toBeTruthy();
         expect(screen.getByText(/Not available: the latest OpenStreetMap refresh/)).toBeTruthy();
         expect(screen.getByText(/family score is currently a copy/)).toBeTruthy();
+        expect(screen.getByText(/weighted sum of 5 locality scores/)).toBeTruthy();
+    });
+
+    it("builds the expanded-weight note from the backend's expansion", async () => {
+        mockFetch({
+            "/localities/": () =>
+                detail({ name: "Alpha", final_score_expansion: { rent_score: 0.5, inventory_score: 0.3, density_score: 0.2 } }),
+        });
+        renderAt("/locality/alpha");
+        const note = await screen.findByText(/Expanded, the NIVAAS score is/);
+        expect(note.textContent).toContain("0.5 rent + 0.3 inventory + 0.2 rental activity");
+        expect(note.textContent).toContain("so 0.5 of the score");
     });
 
     it("renders a not-found page for an unknown locality", async () => {
@@ -270,7 +323,7 @@ describe("Compare", () => {
             "/localities/Alpha": () => detail({ name: "Alpha" }),
             "/localities/Beta": () => detail({ name: "Beta", accessibility: noAccess }),
             "/localities/Nowhere": () => new Response("{}", { status: 404 }),
-            "/localities": () => ({ items: [], total: 0 }),
+            "/localities": () => list([]),
         });
         renderAt("/compare?l=Alpha&l=Beta&l=Nowhere");
         expect(await screen.findByRole("link", { name: "Beta" })).toBeTruthy();

@@ -28,23 +28,28 @@ const BUDGET_PRESETS = [
     { label: "₹60k+", min: 60000, max: 200000 },
 ];
 
-/** What each choice actually does in the engine (backend recommendation_service). */
-const PRIORITY_COPY: Record<Priority, { label: string; detail: string }> = {
-    affordable: { label: "Lower rent", detail: "Weights the locality's rent score." },
-    choices: {
-        label: "More homes to choose from",
-        detail: "Weights the listing inventory score. The engine's default when nothing else is chosen.",
-    },
-    active: { label: "Busy rental market", detail: "Weights the rental-activity score (listing density)." },
-    quiet: { label: "Quieter rental market", detail: "Prefers lower rental activity." },
+/**
+ * Display names only. What each choice does to the score is the engine's own
+ * description, from /recommend/options (lifestyle_details, priority_details).
+ */
+const PRIORITY_LABELS: Record<Priority, string> = {
+    affordable: "Lower rent",
+    choices: "More homes to choose from",
+    active: "Busy rental market",
+    quiet: "Quieter rental market",
 };
 
-const LIFESTYLE_COPY: Record<string, { label: string; detail: string }> = {
-    student: { label: "Student", detail: "Uses the student score: 70% rent score, 30% inventory score." },
-    professional: { label: "Working professional", detail: "Uses 60% rental-activity and 40% inventory score." },
-    couple: { label: "Couple", detail: "Uses 50% family score and 50% rental-activity score." },
-    family: { label: "Family", detail: "Uses the family score, which currently equals the inventory score." },
+/** "young professional" is the same engine term as "professional", so it is not offered twice. */
+const LIFESTYLE_LABELS: Record<string, string> = {
+    student: "Student",
+    professional: "Working professional",
+    couple: "Couple",
+    family: "Family",
 };
+
+function isPriority(value: string | null): value is Priority {
+    return value !== null && value in PRIORITY_LABELS;
+}
 
 function readQuery(params: URLSearchParams): RecommendationQuery | null {
     const min = Number(params.get("min"));
@@ -56,13 +61,13 @@ function readQuery(params: URLSearchParams): RecommendationQuery | null {
         max_budget: max,
         user_type: params.get("who") || null,
         office_locality: params.get("work") || null,
-        priority: priority && priority in PRIORITY_COPY ? (priority as Priority) : null,
+        priority: isPriority(priority) ? priority : null,
         limit: 10,
     };
 }
 
 /** NivBot conversation state equivalent to a recommendation request with this search. */
-function findSeedState(query: RecommendationQuery, ranked: string[]): NivBotState {
+function findSeedState(query: RecommendationQuery, ranked: string[], defaultPriority: Priority): NivBotState {
     return {
         localities: ranked.slice(0, 3),
         intent: "recommendation",
@@ -71,9 +76,8 @@ function findSeedState(query: RecommendationQuery, ranked: string[]): NivBotStat
         budget_max: query.max_budget,
         budget_qualitative: false,
         lifestyle: query.user_type,
-        // The API ranks by listing inventory when no priority is sent
-        // (RecommendationRequest.resolved_priority); NivBot must use the same.
-        priority: query.priority ?? "choices",
+        // The API applies its default priority when none is sent; NivBot must use the same.
+        priority: query.priority ?? defaultPriority,
         work_area: query.office_locality ? query.office_locality.replace(/_/g, " ") : null,
         discussed: [],
         turns: 0,
@@ -95,7 +99,8 @@ export default function FindPage() {
     // match score of this ranking.
     const ranked = recommendations.data?.items.map((i) => i.locality) ?? [];
     const topNames = ranked.slice(0, 3);
-    const seed = query && ranked.length ? findSeedState(query, ranked) : null;
+    const seed =
+        query && ranked.length && options.data ? findSeedState(query, ranked, options.data.default_priority) : null;
 
     return (
         <PageLayout
@@ -136,7 +141,7 @@ export default function FindPage() {
                 </section>
                 <section aria-label="Matches" aria-live="polite" className="min-w-0">
                     {options.error ? null : query ? (
-                        <Results result={recommendations} />
+                        <Results result={recommendations} options={options.data} />
                     ) : (
                         <Empty title="Your matches will appear here">
                             Choose a budget to see ranked localities. Everything else is optional.
@@ -160,14 +165,13 @@ function PreferenceForm({
     const [min, setMin] = useState(initial ? String(initial.min_budget) : "");
     const [max, setMax] = useState(initial ? String(initial.max_budget) : "");
     const [who, setWho] = useState(initial?.user_type ?? "");
-    // The API ranks by listing inventory ("choices") when no priority is sent
-    // (backend RecommendationRequest.resolved_priority), so that is the honest
-    // default; there is no neutral setting to offer.
-    const [priority, setPriority] = useState<Priority>(initial?.priority ?? "choices");
+    // The engine applies options.default_priority when no priority is sent, so that is
+    // the honest default; there is no neutral setting to offer.
+    const [priority, setPriority] = useState<Priority>(initial?.priority ?? options.default_priority);
     const [work, setWork] = useState(initial?.office_locality ?? "");
     const [error, setError] = useState<string | null>(null);
 
-    const lifestyles = options.lifestyles.filter((l) => l in LIFESTYLE_COPY);
+    const lifestyles = options.lifestyles.filter((l) => l in LIFESTYLE_LABELS);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -238,19 +242,21 @@ function PreferenceForm({
                     <option value="">Not specified</option>
                     {lifestyles.map((l) => (
                         <option key={l} value={l}>
-                            {LIFESTYLE_COPY[l]?.label ?? l}
+                            {LIFESTYLE_LABELS[l] ?? l}
                         </option>
                     ))}
                 </select>
                 <p id="find-who-hint" className="mt-1.5 text-caption font-normal text-text-tertiary">
-                    {who ? (LIFESTYLE_COPY[who]?.detail ?? "") : "Without a choice the lifestyle term is neutral (50)."}
+                    {who
+                        ? `Lifestyle term: ${options.lifestyle_details[who] ?? "not described by the engine"}.`
+                        : `Without a choice the lifestyle term is neutral (${options.neutral_fit}).`}
                 </p>
             </div>
 
             <fieldset>
                 <legend className="text-body-sm font-medium text-text-primary">What matters most</legend>
                 <div className="mt-2 space-y-1">
-                    {(options.priorities.filter((p) => p in PRIORITY_COPY) as Priority[]).map((p) => (
+                    {options.priorities.filter(isPriority).map((p) => (
                         <label
                             key={p}
                             className="flex cursor-pointer gap-3 rounded-sm px-2 py-2 hover:bg-ink-raised"
@@ -264,11 +270,10 @@ function PreferenceForm({
                                 className="mt-1 accent-signal-500"
                             />
                             <span>
-                                <span className="block text-body-sm text-text-primary">
-                                    {PRIORITY_COPY[p].label}
-                                </span>
+                                <span className="block text-body-sm text-text-primary">{PRIORITY_LABELS[p]}</span>
                                 <span className="block text-caption font-normal text-text-tertiary">
-                                    {PRIORITY_COPY[p].detail}
+                                    Priority term: {options.priority_details[p] ?? "not described by the engine"}.
+                                    {p === options.default_priority && " The engine's default when nothing is chosen."}
                                 </span>
                             </span>
                         </label>
@@ -295,8 +300,8 @@ function PreferenceForm({
                     ))}
                 </select>
                 <p id="find-work-hint" className="mt-1.5 text-caption font-normal text-text-tertiary">
-                    Localities in the same area group get a fixed bonus. This is a grouping, not a travel-time
-                    calculation.
+                    Localities in the same area group get a fixed bonus of {options.commute_bonus} points. This is a
+                    grouping, not a travel-time calculation.
                 </p>
             </div>
 
@@ -340,7 +345,13 @@ function NumberField({
     );
 }
 
-function Results({ result }: { result: ApiState<RecommendationResult | null> }) {
+function Results({
+    result,
+    options,
+}: {
+    result: ApiState<RecommendationResult | null>;
+    options: RecommendationOptions | null;
+}) {
     const selection = useCompareSelection();
 
     if (result.loading) return <Loading label="Ranking localities" />;
@@ -349,8 +360,10 @@ function Results({ result }: { result: ApiState<RecommendationResult | null> }) 
     if (!data || data.items.length === 0) {
         return (
             <Empty title="No locality matched this budget">
-                Below ₹60,000 the engine skips localities with fewer than 5 listings, so a narrow or low budget can
-                leave nothing. Try widening the range.
+                {options
+                    ? `Below ${inr(options.min_listings_budget_cap)} the engine skips localities with fewer than ${options.min_listings} listings, so a narrow or low budget can leave nothing. `
+                    : ""}
+                Try widening the range.
             </Empty>
         );
     }

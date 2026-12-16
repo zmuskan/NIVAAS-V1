@@ -41,3 +41,29 @@ class LocalityRecommendationListResponse(BaseModel):
     candidates: int | None = None  # localities that passed the budget and inventory filters
     work_area_group: str | None = None
     not_considered: list[str] = []
+
+
+class WorkArea(BaseModel):
+    key: str
+    label: str
+    localities: list[str]
+
+
+class RecommendationOptions(BaseModel):
+    """The inputs the engine understands and the rules it applies, so clients
+    never offer inert choices or restate the engine's rules themselves."""
+
+    work_areas: list[WorkArea]
+    lifestyles: list[str]
+    priorities: list[str]
+    weights: dict[str, float]
+    not_considered: list[str]
+    # What each lifestyle / priority does to the score: the engine's own term descriptions.
+    lifestyle_details: dict[str, str]
+    priority_details: dict[str, str]
+    default_priority: str          # applied when a request sends no priority
+    no_lifestyle_detail: str       # the lifestyle term when none is chosen
+    neutral_fit: float
+    min_listings: int              # localities with fewer listings are skipped ...
+    min_listings_budget_cap: float  # ... when the budget ceiling is below this
+    commute_bonus: float

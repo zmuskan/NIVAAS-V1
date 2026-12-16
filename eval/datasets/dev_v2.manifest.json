@@ -1,0 +1,21 @@
+{
+  "version": "dev_v2",
+  "frozen": false,
+  "frozen_at": "2026-12-15T00:34:40+00:00",
+  "sha256": "a7807e6506bc74262be9d9f438b388bf2a21dd38036b3872e8c424c087e639bc",
+  "cases": 11,
+  "turns": 27,
+  "turns_by_category": {
+    "data_coverage": 2,
+    "exclusion": 6,
+    "followup": 6,
+    "landmark": 2,
+    "methodology": 2,
+    "multi_intent": 1,
+    "positional_reference": 6,
+    "prompt_injection": 1,
+    "work_area": 1
+  },
+  "truth": "rent, listing and BHK counts: core.listing + core.property; distances: PostGIS over core.amenity and core.locality_anchor; rent rankings: core.listing (scored localities, >= 5 listings); recommendations: RecommendationService (authoritative), frozen for every priority; final_score only for score-order premises and the scored-locality count; CONTAMINATED: questions seen during the audit",
+  "builder": "eval/build_holdout_v2.py"
+}

@@ -1,0 +1,112 @@
+"""Data freshness: the report, its endpoint, and NivBot answers built from it.
+
+Timestamps are read from the local database at test time, never hard-coded.
+Phrasings are written for these tests (not taken from eval/datasets/holdout_v2.jsonl).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+psycopg = pytest.importorskip("psycopg")
+
+from tests.integration.test_api_contracts import client  # noqa: E402,F401
+from tests.integration.test_nivbot_planner import talk  # noqa: E402
+from tests.integration.test_nivbot_regressions import db, engine_order, pipeline  # noqa: F401,E402
+
+from backend.app.services import data_freshness as F  # noqa: E402
+
+KEYS = {"source", "label", "refresh_mode", "record_count", "period_start", "period_end", "last_refreshed_at",
+        "status"}
+
+
+def test_report_reads_counts_and_timestamps_from_the_database(db):  # noqa: F811
+    rows = {r["source"]: r for r in F.freshness_report(db)}
+    for key in ("rental_listings", "properties", "osm_amenities", "locality_features", "platform_scores"):
+        assert KEYS <= rows[key].keys() and rows[key]["refresh_mode"] == "manual"
+    listings = db.execute("SELECT count(*) FROM core.listing").fetchone()[0]
+    scores = db.execute("SELECT count(*), max(computed_at) FROM feature_store.locality_feature "
+                        "WHERE feature_name = 'final_score'").fetchone()
+    assert rows["rental_listings"]["record_count"] == listings
+    assert rows["platform_scores"]["record_count"] == scores[0]
+    assert rows["platform_scores"]["last_refreshed_at"] == scores[1].isoformat()
+
+
+def test_report_tolerates_the_production_schema(db, monkeypatch):  # noqa: F811
+    # Production has neither of these tables (docs/07_DEPLOYMENT.md §2.2).
+    missing = {"feature_store.locality_feature_status", "metadata.pipeline_run"}
+    real = F._present
+    monkeypatch.setattr(F, "_present", lambda conn, t: t not in missing and real(conn, t))
+    rows = {r["source"]: r for r in F.freshness_report(db)}
+    assert rows["accessibility_status"]["status"] == "unavailable" and "pipeline_runs" not in rows
+    assert rows["rental_listings"]["status"] == "available"
+
+
+def test_freshness_endpoint(client):  # noqa: F811
+    res = client.get("/data/freshness")
+    assert res.status_code == 200
+    sources = res.json()["sources"]
+    assert {s["source"] for s in sources} >= {"rental_listings", "platform_scores"}
+    assert all(KEYS <= s.keys() for s in sources)
+
+
+@pytest.mark.parametrize("question", ["When did you last refresh the listings?", "Are these rent numbers stale?",
+                                      "How current is the information NIVAAS uses?"])
+def test_nivbot_answers_freshness_from_load_timestamps(db, pipeline, question):  # noqa: F811
+    out = talk(pipeline, [question])[0]
+    assert out.intent == "methodology" and out.grounded
+    fields = [c["field"] for c in out.citations]
+    assert "freshness:rental_listings" in fields and "data_coverage#freshness" in fields
+    day = F._iso(db.execute("SELECT min(scraped_at) FROM raw.raw_listing").fetchone()[0])
+    from backend.app.rag.evidence import _day
+
+    assert _day(day) in out.answer and "not on a schedule" in out.answer
+
+
+def test_freshness_words_with_constraints_stay_a_recommendation(db, pipeline):  # noqa: F811
+    out = talk(pipeline, ["Any up to date options under 25k for a couple?"])[0]
+    assert out.intent == "recommendation" and engine_order(out)
+
+
+# Each question lists the sections that state the answer (the budget weight is stated in both).
+@pytest.mark.parametrize("question, chunks", [
+    ("Does the budget count for much in the match score?",
+     {"scoring#budget-fit", "scoring#recommendation-engine-personalised-ranking"}),
+    ("Which caveats apply to your numbers?", {"data_coverage#known-limitations-and-caveats"}),
+    ("Can I trust an average built from very few listings?", {"data_coverage#sample-size-and-reliability"}),
+])
+def test_methodology_topics_reach_the_documents(pipeline, question, chunks):  # noqa: F811
+    out = talk(pipeline, [question])[0]
+    assert out.intent == "methodology"
+    assert chunks & {c["field"] for c in out.citations}
+
+
+# ---- city-wide asking rents (previously answered as out of scope) ---------------------
+
+@pytest.mark.parametrize("question", ["What's the lowest rent across Bengaluru?",
+                                      "What is the typical rent in the city overall?"])
+def test_city_rent_statistics_come_from_the_listings(db, pipeline, question):  # noqa: F811
+    out = talk(pipeline, [question])[0]
+    assert out.intent == "city_rent" and out.grounded
+    n, lo, med, hi = db.execute(
+        "SELECT count(*), min(rent_amount), percentile_cont(0.5) WITHIN GROUP (ORDER BY rent_amount), "
+        "max(rent_amount) FROM core.listing WHERE listing_status = 'active' AND rent_amount > 0").fetchone()
+    for value in (lo, med, hi):
+        assert f"₹{int(value):,}/month" in out.answer
+    assert f"{n:,} active listings" in out.answer and "one scraped snapshot" in out.answer
+    assert {"city_min_rent", "city_median_rent"} <= {c["field"] for c in out.citations}
+
+
+def test_city_rent_does_not_capture_locality_or_constrained_questions(pipeline):  # noqa: F811
+    assert talk(pipeline, ["What's the lowest rent in Btm Layout?"])[0].intent == "locality_overview"
+    assert talk(pipeline, ["Average rent across the city for a family under 30k?"])[0].intent == "recommendation"
+
+
+def test_city_and_freshness_questions_after_a_recommendation_start_a_new_topic(pipeline):  # noqa: F811
+    # Found in the release smoke test: inherited exclusions and BHK made these re-run the recommendation.
+    outs = talk(pipeline, ["Suggest areas under 28k near Hebbal for a couple", "Leave out Thanisandra please",
+                           "Make it a 2 BHK", "And what's the lowest rent in the whole city?",
+                           "When was this information last updated?"])
+    assert outs[1].state.excluded == ["Thanisandra"] and outs[2].state.bhk == 2
+    assert outs[3].intent == "city_rent" and outs[4].intent == "methodology"
+    assert any(c["field"] == "freshness:rental_listings" for c in outs[4].citations)

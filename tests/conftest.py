@@ -21,3 +21,11 @@ os.environ.setdefault("DATABASE_URL", "postgresql://placeholder:placeholder@127.
 # Tests exercise the deterministic path unless a test opts into an LLM.
 os.environ.setdefault("LLM_PROVIDER", "none")
 os.environ.setdefault("NIVBOT_RATE_LIMIT_PER_MINUTE", "1000")
+
+
+def pytest_configure(config):
+    """Under pytest only (eval scripts import this module for DATABASE_URL): a key in
+    backend/.env must never reach a test. Environment variables beat .env files, so tests
+    see an empty key and the planner is off; planner tests inject their own fake client."""
+    os.environ["GROQ_API_KEY"] = ""
+    os.environ["NIVBOT_PLANNER_MODE"] = "off"

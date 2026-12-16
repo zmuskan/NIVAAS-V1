@@ -1,6 +1,13 @@
 import { vi } from "vitest";
 
-import type { LocalityDetail, LocalitySummary, NivBotResponse, RecommendationResult } from "@/lib/api";
+import type {
+    LocalityDetail,
+    LocalityList,
+    LocalitySummary,
+    NivBotResponse,
+    RecommendationOptions,
+    RecommendationResult,
+} from "@/lib/api";
 
 /** Fixtures are shaped like real API responses; the values are test data, not NIVAAS figures. */
 
@@ -22,6 +29,11 @@ export function summary(over: Partial<LocalitySummary> & { locality: string }): 
     };
 }
 
+/** A /localities response; the threshold is the backend's MIN_RELIABLE_LISTINGS. */
+export function list(items: LocalitySummary[], min_reliable_listings = 5): LocalityList {
+    return { items, total: items.length, min_reliable_listings };
+}
+
 export function detail(over: Partial<LocalityDetail> & { name: string }): LocalityDetail {
     return {
         min_rent: 10000,
@@ -31,6 +43,7 @@ export function detail(over: Partial<LocalityDetail> & { name: string }): Locali
         listing_count: 10,
         property_count: 9,
         reliable_sample: true,
+        min_reliable_listings: 5,
         overall_score: 50,
         final_score: 60,
         final_rank: 1,
@@ -70,6 +83,7 @@ export function detail(over: Partial<LocalityDetail> & { name: string }): Locali
                 as_of: null,
             },
         ],
+        final_score_expansion: { rent_score: 0.405, inventory_score: 0.395, density_score: 0.2 },
         location: null,
         features_computed_at: "2026-09-02",
         ...over,
@@ -119,12 +133,15 @@ export function chat(over: Partial<NivBotResponse> = {}): NivBotResponse {
                 value: 15000,
                 display: "₹15,000/month",
                 source: "feature_store.locality_feature",
+                source_label: "NIVAAS listing sample",
                 as_of: null,
                 note: null,
             },
         ],
         unavailable: [],
         grounded: true,
+        provider: "deterministic",
+        fallback_reason: null,
         state: {
             localities: ["Alpha"],
             intent: "locality_overview",
@@ -141,6 +158,34 @@ export function chat(over: Partial<NivBotResponse> = {}): NivBotResponse {
         ...over,
     };
 }
+
+/** A /recommend/options response; the detail strings stand in for the engine's own descriptions. */
+export const options: RecommendationOptions = {
+    work_areas: [{ key: "electronic_city", label: "Electronic City", localities: [] }],
+    lifestyles: ["student", "family", "couple", "professional", "young professional"],
+    priorities: ["affordable", "choices", "active", "quiet"],
+    weights: {},
+    not_considered: [],
+    lifestyle_details: {
+        student: "student score (70% rent score + 30% inventory score)",
+        family: "family score (currently equal to the inventory score)",
+        couple: "50% family score + 50% rental-activity score",
+        professional: "60% rental-activity score + 40% inventory score",
+        "young professional": "60% rental-activity score + 40% inventory score",
+    },
+    priority_details: {
+        affordable: "rent score",
+        choices: "inventory score",
+        active: "rental-activity score",
+        quiet: "100 minus rental-activity score",
+    },
+    default_priority: "choices",
+    no_lifestyle_detail: "no lifestyle given (neutral 50)",
+    neutral_fit: 50,
+    min_listings: 5,
+    min_listings_budget_cap: 60000,
+    commute_bonus: 35,
+};
 
 type Route = (url: string, init?: RequestInit) => unknown;
 

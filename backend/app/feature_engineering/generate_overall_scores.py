@@ -97,4 +97,7 @@ def generate_final_scores():
 
 
 if __name__ == "__main__":
+    from backend.app.write_guard import require_local_database
+
+    require_local_database(script=__file__)
     generate_final_scores()

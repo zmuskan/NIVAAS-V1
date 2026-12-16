@@ -3,10 +3,19 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnswerBody, Sources } from "@/components/nivbot/AnswerBody";
 import { followUps, starterQuestions } from "@/components/nivbot/suggestions";
 import { ApiError, askNivBot, type NivBotEvidence, type NivBotState } from "@/lib/api";
+import { fallbackNote } from "@/lib/format";
 
 type Message =
     | { role: "user"; text: string }
-    | { role: "bot"; text: string; citations: NivBotEvidence[]; suggestions: string[] }
+    | {
+          role: "bot";
+          text: string;
+          citations: NivBotEvidence[];
+          suggestions: string[];
+          grounded: boolean;
+          unavailable: string[];
+          fallbackReason: string | null;
+      }
     | { role: "error"; text: string; retry: string };
 
 const MAX_QUESTION = 500;
@@ -85,7 +94,15 @@ export function NivBot({
             setState(response.state);
             setMessages((m) => [
                 ...m,
-                { role: "bot", text: response.answer, citations: response.citations, suggestions: followUps(response) },
+                {
+                    role: "bot",
+                    text: response.answer,
+                    citations: response.citations,
+                    suggestions: followUps(response),
+                    grounded: response.grounded,
+                    unavailable: response.unavailable,
+                    fallbackReason: response.fallback_reason,
+                },
             ]);
         } catch (error) {
             if (controller.signal.aborted) return;
@@ -158,6 +175,11 @@ export function NivBot({
                                     <div className="text-body-sm leading-relaxed text-text-secondary">
                                         <AnswerBody text={m.text} citations={m.citations} />
                                         <Sources citations={m.citations} />
+                                        <AnswerStatus
+                                            grounded={m.grounded}
+                                            unavailable={m.unavailable}
+                                            fallbackReason={m.fallbackReason}
+                                        />
                                     </div>
                                 ) : (
                                     <div role="alert" className="rounded border border-danger/40 px-3 py-2 text-body-sm">
@@ -224,5 +246,33 @@ export function NivBot({
                 {open ? "Close NivBot" : "Ask NivBot"}
             </button>
         </>
+    );
+}
+
+/** Answer status from the backend: never a confidence figure, only what the server checked. */
+function AnswerStatus({
+    grounded,
+    unavailable,
+    fallbackReason,
+}: {
+    grounded: boolean;
+    unavailable: string[];
+    fallbackReason: string | null;
+}) {
+    const note = fallbackNote(fallbackReason);
+    if (grounded && !note && unavailable.length === 0) return null;
+    return (
+        <div className="mt-2 space-y-1 text-caption font-normal">
+            {!grounded && (
+                <p role="note" className="rounded border border-brass-500/50 px-2 py-1 text-brass-500">
+                    Not verified: parts of this answer could not be matched to NIVAAS data. Check the figures before
+                    relying on them.
+                </p>
+            )}
+            {unavailable.length > 0 && (
+                <p className="text-text-tertiary">Not covered by NIVAAS data: {unavailable.join(", ")}.</p>
+            )}
+            {note && <p className="text-text-tertiary">{note}</p>}
+        </div>
     );
 }

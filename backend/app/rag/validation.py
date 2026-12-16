@@ -76,7 +76,7 @@ CLAIM_TOPICS: dict[str, str] = {
     "healthcare": r"\bhospitals?\b|\bclinics?\b|\bhealthcare\b|\bmedical\b|\bpharmac(?:y|ies)\b",
     "education": r"\bschools?\b|\bcolleges?\b",
     "restaurants": r"\brestaurants?\b|\bdining\b|\bcaf[eé]s?\b|\beateries\b|food options",
-    "parks": r"\bparks?\b|\bgreenery\b|green spaces?|\blakes?\b|\bgreen(?:er|est)\b",
+    "parks": r"(?<!tech )(?<!business )(?<!it )(?<!software )(?<!industrial )\bparks?\b|\bgreenery\b|green spaces?|\blakes?\b|\bgreen(?:er|est)\b",
     "grocery": r"\bgrocer(?:y|ies)\b|\bsupermarkets?\b",
     "gyms": r"\bgyms?\b|\bfitness\b",
     "walkability": r"\bwalkab\w*|\bpedestrian\b",
@@ -219,6 +219,12 @@ def _relation_phrases(kind: str) -> tuple[str, str]:
             target = rf"(?:a |the |its )?(?:nearest )?(?:mapped )?{noun}"
             return rf"(?:closer|nearer) to {target}", rf"(?:farther|further) (?:away )?from {target}"
         return rf"more (?:\w+ ){{0,2}}{noun}", rf"fewer (?:\w+ ){{0,2}}{noun}|less (?:\w+ ){{0,2}}{noun}"
+    if kind.startswith("lifestyle:"):
+        # "lifestyle:family_score": a stored score behind a lifestyle profile.
+        word = kind.split(":", 1)[1].replace("_score", "").replace("_", " ")
+        who = {"family": r"famil(?:y|ies)", "student": r"students?"}.get(word, re.escape(word))
+        return (rf"higher {re.escape(word)} score|better (?:suited |fit )?for (?:a |your )?{who}|more {who}[- ]friendly",
+                rf"lower {re.escape(word)} score|worse (?:suited |fit )?for (?:a |your )?{who}|less {who}[- ]friendly")
     return _RELATION_PHRASES[kind]
 
 

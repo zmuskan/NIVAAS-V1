@@ -27,8 +27,13 @@ def generate_locality_features():
                         WHERE methodology_version LIKE 'access-%'
                     );
                 """)
-            else:  # database without migration 004: no accessibility features exist
-                cur.execute("DELETE FROM feature_store.locality_feature;")
+            else:
+                # No feature_definition table (production has none) does not mean no
+                # accessibility features: keep them by name.
+                from backend.app.rag.access import ACCESS_FEATURES
+
+                cur.execute("DELETE FROM feature_store.locality_feature WHERE feature_name <> ALL(%s)",
+                            (list(ACCESS_FEATURES),))
 
             print("avg_rent")
 
@@ -169,7 +174,9 @@ def generate_locality_features():
 
 
 if __name__ == "__main__":
+    from backend.app.write_guard import require_local_database
 
+    require_local_database(script=__file__)
     init_pool()
 
     try:

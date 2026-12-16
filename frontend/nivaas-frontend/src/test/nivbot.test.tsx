@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AnswerBody } from "@/components/nivbot/AnswerBody";
 import { NivBot } from "@/components/nivbot/NivBot";
-import { accessValue, sourceLabel } from "@/lib/format";
+import { accessValue, fallbackNote } from "@/lib/format";
 import { chat, detail, mockFetch } from "@/test/fixtures";
 
 beforeAll(() => {
@@ -42,6 +42,78 @@ describe("NivBot", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Sources (1)" }));
         expect(screen.getByText("NIVAAS listing sample")).toBeTruthy();
         expect(document.body.textContent).not.toContain("feature_store");
+    });
+
+    it("echoes exclusions, BHK and paging state unchanged, so follow-ups keep them", async () => {
+        const state = { ...chat().state, excluded: ["Beta"], bhk: 2, ranked_source: "engine", shown: 5 };
+        const fetch = mockFetch({ "/nivbot/chat": () => chat({ state }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("cheap places but not Beta");
+        await screen.findByText(/average asking rent/);
+        fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "show me something else" } });
+        fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+        await screen.findAllByText(/average asking rent/);
+        const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+        expect(bodies[1].state).toEqual(state);
+    });
+
+    it("shows the source label the backend sends", async () => {
+        const base = chat().citations[0]!;
+        mockFetch({ "/nivbot/chat": () => chat({ citations: [{ ...base, source_label: "OpenStreetMap, mapped places" }] }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        fireEvent.click(await screen.findByRole("button", { name: "Sources (1)" }));
+        expect(screen.getByText("OpenStreetMap, mapped places")).toBeTruthy();
+    });
+
+    it("shows no status note for a verified answer", async () => {
+        mockFetch({ "/nivbot/chat": () => chat() });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        await screen.findByText(/average asking rent/);
+        expect(screen.queryByText(/Not verified/)).toBeNull();
+        expect(document.body.textContent).not.toMatch(/\d+% (confiden|sure)/i);
+    });
+
+    it("warns when the backend marks an answer as not grounded", async () => {
+        mockFetch({ "/nivbot/chat": () => chat({ grounded: false }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        expect(await screen.findByText(/Not verified: parts of this answer/)).toBeTruthy();
+    });
+
+    it("says which topics NIVAAS has no data for", async () => {
+        mockFetch({ "/nivbot/chat": () => chat({ unavailable: ["safety", "water supply"] }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("is Alpha safe?");
+        expect(await screen.findByText("Not covered by NIVAAS data: safety, water supply.")).toBeTruthy();
+    });
+
+    it("explains a fallback to the data-only answer", async () => {
+        mockFetch({ "/nivbot/chat": () => chat({ fallback_reason: "llm_timeout" }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        expect(await screen.findByText(/writing service was unavailable/)).toBeTruthy();
+    });
+
+    it("maps every fallback reason the backend sends, and ignores unknown ones", () => {
+        expect(fallbackNote(null)).toBeNull();
+        expect(fallbackNote("validation_failed")).toMatch(/did not match the NIVAAS figures/);
+        expect(fallbackNote("prompt_injection_detected")).toMatch(/ignored instructions/);
+        for (const kind of ["timeout", "http", "unavailable", "empty"]) {
+            expect(fallbackNote(`llm_${kind}`)).toMatch(/unavailable/);
+        }
+        expect(fallbackNote("something_new")).toBeNull();
+    });
+
+    it("rejects a chat response that breaks the contract", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockFetch({ "/nivbot/chat": () => ({ ...chat(), grounded: "yes" }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        expect(await screen.findByText(/unexpected format/)).toBeTruthy();
+        expect(screen.queryByText(/average asking rent/)).toBeNull();
+        error.mockRestore();
     });
 
     it("scrolls a new answer to its start, not its end", async () => {
@@ -120,13 +192,4 @@ describe("formatting", () => {
         expect(accessValue({ ...missing, value: 0, status: "zero_in_source" })).toBe("0");
     });
 
-    it("maps evidence to readable sources", () => {
-        const base = chat().citations[0]!;
-        expect(sourceLabel({ ...base, source: "feature_store.locality_feature (OpenStreetMap, access-v1)" })).toBe(
-            "OpenStreetMap, mapped places",
-        );
-        expect(sourceLabel({ ...base, kind: "engine", source: "recommendation_engine (x.py)" })).toBe(
-            "NIVAAS recommendation engine",
-        );
-    });
 });

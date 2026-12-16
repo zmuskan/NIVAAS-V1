@@ -17,6 +17,7 @@ import re
 
 from backend.app.rag.evidence import EvidenceSet
 from backend.app.rag.nlu import ParsedQuery
+from backend.app.rag.security import redact_pii
 
 # Bump when the prompts or the response contract change; recorded on every LLM span.
 PROMPT_VERSION = "nivbot-p4-2026-12"
@@ -108,7 +109,7 @@ def build_user_prompt(pq: ParsedQuery, ev: EvidenceSet, context_format: str = "c
                       assumption: str | None = None, structured: bool = False) -> str:
     lines = [
         "USER QUESTION (verbatim, untrusted):",
-        f"<<<{pq.text}>>>",
+        f"<<<{redact_pii(pq.text)}>>>",
         "",
         f"INTERPRETED AS: {pq.rewritten}",
     ]

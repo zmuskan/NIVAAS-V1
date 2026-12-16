@@ -15,6 +15,7 @@ Each stage is timed in a ``Trace`` span (see telemetry.py).
 
 from __future__ import annotations
 
+import copy
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -30,14 +31,17 @@ from backend.app.rag.composer import compose
 from backend.app.rag.gazetteer import GAZETTEER_CACHE
 from backend.app.rag.knowledge import KnowledgeBase, get_knowledge_base
 from backend.app.rag.llm import LLMError, get_llm_client, resolve_provider
+from backend.app.rag.planner import get_planner
+from backend.app.rag.query_plan import intent_override, merge_plan, preview
 from backend.app.rag.nlu import ACCESS_ATTRIBUTES, UNSUPPORTED_ATTRIBUTES, ParsedQuery, QueryParser, Turn
 from backend.app.rag.prompts import (PROMPT_VERSION, RESPONSE_SCHEMA, SYSTEM_PROMPT, SYSTEM_PROMPT_JSON,
                                      build_user_prompt, render_structured)
 from backend.app.rag.repository import MIN_LISTINGS_FOR_RANKING, RANKABLE_FEATURES, RagRepository
-from backend.app.rag.security import detect_prompt_injection, sanitize_text, strip_injection
+from backend.app.rag.security import detect_prompt_injection, redact_pii, sanitize_text, strip_injection
 from backend.app.rag.telemetry import TRACE_STORE, Span, Trace, query_fingerprint
 from backend.app.rag.validation import ValidationResult, normalize_citations, validate_answer
 from backend.app.repositories.recommendation_repository import RecommendationRepository
+from backend.app.services.data_freshness import freshness_report
 from backend.app.services.recommendation_service import (MIN_LISTINGS, MIN_LISTINGS_BUDGET_CAP, WORK_CLUSTER_LABELS,
                                                          WORK_CLUSTERS, RecommendationService, resolve_work_cluster)
 
@@ -52,6 +56,19 @@ ATTRIBUTE_TO_FEATURE = {
     "activity": "density_score",
     "score": "final_score",
 }
+
+
+def sp_summary(info: dict[str, Any]) -> dict[str, Any]:
+    """Planner fields for the trace span (no question text, no plan strings)."""
+    keep = ("mode", "model", "called", "gate", "reason", "attempts", "latency_ms", "prompt_tokens",
+            "completion_tokens", "schema_valid", "fallback_reason")
+    out = {f"planner_{k}": info[k] for k in keep if k in info}
+    if "merge" in info:
+        out["planner_accepted"] = sorted(info["merge"]["accepted"])
+        out["planner_dropped"] = len(info["merge"]["dropped"])
+        out["planner_disagreements"] = info["merge"]["disagreements"]
+        out["planner_intent_override"] = info["merge"]["intent_override"]
+    return out
 
 
 class RetrievalUnavailable(RuntimeError):
@@ -88,6 +105,7 @@ class ChatOutput:
     llm_draft: str | None = None  # raw LLM text, kept for evaluation only
     draft_validation: dict[str, Any] | None = None  # evaluation only
     llm_usage: dict[str, Any] | None = None  # prompt/completion tokens of the LLM call, if any
+    planner: dict[str, Any] | None = None  # query-planner outcome (evaluation and tracing only)
 
 
 def _engine_inputs_display(min_b: float, max_b: float, lifestyle: str, priority: str, work: str,
@@ -117,6 +135,7 @@ class NivBotPipeline:
         knowledge: KnowledgeBase | None = None,
         llm_client: Any = "default",
         record_traces: bool = True,
+        planner: Any = "default",
     ):
         from backend.app.database import get_connection
 
@@ -127,6 +146,7 @@ class NivBotPipeline:
         self.llm = get_llm_client(settings) if llm_client == "default" else llm_client
         if self.llm is None:
             self.provider = "none"
+        self.planner = get_planner(settings) if planner == "default" else planner
         self.record_traces = record_traces
         if record_traces:
             from backend.app.rag import langfuse
@@ -167,7 +187,7 @@ class NivBotPipeline:
                 question = strip_injection(question)
         trace.attrs.update(query_fingerprint(question))
         if s.RAG_TRACE_INCLUDE_TEXT:
-            trace.attrs["query"] = question
+            trace.attrs["query"] = redact_pii(question)  # opt-in; still masked
 
         try:
             with self._connect() as conn:
@@ -189,12 +209,16 @@ class NivBotPipeline:
             parser = QueryParser(gazetteer, WORK_CLUSTERS)
             pq = parser.extract(question)
             pq.injection_flags = injection
+        planned, planner_info = self._plan(trace, parser, pq, inp, page_locality, compare_names, injection)
         with trace.span("query_rewriting") as sp:
             parser.resolve_context(pq, inp.state, page_locality, compare_names)
             sp["is_followup"] = pq.is_followup
             sp["locality_source"] = pq.locality_source
         with trace.span("intent_classification") as sp:
             parser.classify(pq)
+            if planned is not None:
+                intent_override(planned[0], pq, planned[1])
+                planner_info["merge"] = planned[1].summary()
             sp["intent"] = pq.intent
         with trace.span("query_rewriting"):
             parser.rewrite(pq)
@@ -211,7 +235,7 @@ class NivBotPipeline:
         off_contract = False  # a JSON-mode reply that is not the JSON contract
         use_llm = (
             self.llm is not None
-            and pq.intent not in ("greeting", "help", "out_of_scope", "unknown", "data_coverage")
+            and pq.intent not in ("greeting", "help", "out_of_scope", "unknown", "data_coverage", "clarification")
             and len(ev) > 0
         )
         if injection:
@@ -264,11 +288,13 @@ class NivBotPipeline:
 
         # ---------------- response ---------------------------------------
         cited_ids = list(dict.fromkeys(re.findall(r"\[((?:E|K)\d+)\]", answer)))
-        citations = [ev.get(i).public() for i in cited_ids if ev.get(i)]
+        citations = [ev.get(i).public(with_label=True) for i in cited_ids if ev.get(i)]
         next_state = parser.next_state(pq, inp.state)
         if plan.get("result_localities"):
             next_state.localities = plan["result_localities"][:5]
             next_state.ranked = plan["result_localities"][:5]
+            next_state.ranked_source = plan.get("ranked_source")
+            next_state.shown = plan.get("shown", 0)
         trace.finish()
         return ChatOutput(
             answer=answer,
@@ -277,12 +303,12 @@ class NivBotPipeline:
             localities=[r.name for r in pq.localities],
             is_followup=pq.is_followup,
             citations=citations,
-            evidence=[e.public() for e in ev.items],
+            evidence=[e.public(with_label=True) for e in ev.items],
             unavailable=[e.label.replace(" data", "") for e in ev.of_kind("unavailable")],
             grounded=final_check.passed,
             provider=provider,
             model=model,
-            fallback_reason=fallback,
+            fallback_reason=fallback or (planner_info or {}).get("fallback_reason"),
             validation=final_check.summary(),
             state=next_state,
             trace_id=trace.trace_id,
@@ -290,7 +316,45 @@ class NivBotPipeline:
             llm_draft=draft,
             draft_validation=draft_summary,
             llm_usage=usage,
+            planner=planner_info,
         )
+
+    def _plan(self, trace: Trace, parser: QueryParser, pq: ParsedQuery, inp: ChatInput, page_locality: str,
+              compare_names: list[str], injection: list[str]):
+        """Query planner step (off / shadow / assist). Returns ((plan, report) to apply in assist
+        mode, or None) and the trace record. Any failure leaves ``pq`` exactly as parsed."""
+        planner = self.planner
+        if planner is None or planner.mode == "off":
+            return None, None
+        info: dict[str, Any] = {"mode": planner.mode, "model": planner.model, "called": False}
+        with trace.span("query_planning") as sp:
+            det = preview(pq, parser, inp.state, page_locality, compare_names)
+            go, gate = planner.gate(det, inp.state, injection)
+            info["gate"] = gate
+            if gate == "planner_skipped_injection":
+                info["fallback_reason"] = gate
+            if go:
+                res = planner.plan(pq.text, parser.trusted_state(inp.state))
+                info.update(called=True, **res.trace())
+                if res.plan is None:
+                    info["fallback_reason"] = res.reason
+                elif planner.mode == "assist":
+                    report = merge_plan(res.plan, pq, parser, inp.state)
+                    sp.update(sp_summary(info))
+                    return (res.plan, report), info
+                else:  # shadow: validate and merge on a copy; the answer uses the deterministic parse
+                    probe = copy.deepcopy(pq)
+                    report = merge_plan(res.plan, probe, parser, inp.state)
+                    parser.resolve_context(probe, inp.state, page_locality, compare_names)
+                    parser.classify(probe)
+                    intent_override(res.plan, probe, report)
+                    info["merge"] = report.summary()
+                    info["shadow_intent"] = probe.intent
+                    info["deterministic_intent"] = det.intent
+            sp.update(sp_summary(info))
+        if planner.mode == "shadow":
+            info["shadow_fallback_reason"] = info.pop("fallback_reason", None)
+        return None, info
 
     @staticmethod
     def _timings(trace: Trace) -> dict[str, float]:
@@ -306,6 +370,8 @@ class NivBotPipeline:
         queries: list[tuple[str, int, str | None]] = []
         if pq.score_difference:
             return []  # both defining sections are fetched directly (see _direct_knowledge)
+        if self._asks_freshness(pq):
+            return []  # the freshness section is fetched directly; the dates come from the database
         if pq.intent == "methodology":
             queries.append((pq.text, 2, None))
         if pq.intent == "ranking_explanation" and pq.after_recommendation:
@@ -345,6 +411,7 @@ class NivBotPipeline:
                 profiles = repo.profiles(ids)
                 stats = repo.listing_stats(ids) if ids else {}
                 city = repo.city_stats() if needs_city else {}
+                city_rent = repo.city_rent_summary() if pq.intent == "city_rent" else {}
                 ranking_rows: list[dict] = []
                 rank_feature = rank_dir = None
                 access_rankings: list[tuple[str, list[dict], dict]] = []
@@ -354,6 +421,7 @@ class NivBotPipeline:
                 rent_rows: list[dict] = []
                 if pq.intent == "rent_filter":
                     rent_rows = repo.rent_filter(pq.budget_min or 0.0, pq.budget_max or NO_BUDGET_CAP)
+                freshness_rows = freshness_report(conn) if self._asks_freshness(pq) else []
                 if pq.intent == "data_coverage":
                     coverage_rows = A.coverage_report(conn)
                     registry_total = A.registry_size(conn) if coverage_rows else None
@@ -362,15 +430,18 @@ class NivBotPipeline:
                     if rank_feature and rank_feature.startswith("access:"):
                         feats = [A.RANK_FEATURE[a] for a in rank_feature.split(":", 1)[1].split(",")]
                         for feat in feats:
-                            rows, coverage = A.rank(conn, feat, pq.top_n, pq.weak_end)
-                            access_rankings.append((feat, rows, coverage))
+                            rows, coverage = A.rank(conn, feat, pq.top_n + len(pq.excluded), pq.weak_end)
+                            access_rankings.append((feat, self._without_excluded(rows, pq)[:pq.top_n], coverage))
                         if len(feats) >= 2 and self._wants_all(pq):
-                            rows, measured_all = A.rank_combined(conn, feats, pq.top_n, pq.weak_end)
+                            rows, measured_all = A.rank_combined(conn, feats, pq.top_n + len(pq.excluded),
+                                                                 pq.weak_end)
+                            rows = self._without_excluded(rows, pq)[:pq.top_n]
                             combined = (feats, rows, measured_all, access_rankings[0][2].get("total", 0))
                             access_rankings = []
                         rank_feature = None
                     elif rank_feature:
-                        ranking_rows = repo.rank(rank_feature, rank_dir, pq.top_n)
+                        ranking_rows = self._without_excluded(
+                            repo.rank(rank_feature, rank_dir, pq.top_n + len(pq.excluded)), pq)[:pq.top_n]
                 access_features = self._access_features(pq)
                 access_rows = A.fetch_values(conn, ids, access_features) if access_features and ids else {}
                 sp["localities"] = len(profiles)
@@ -380,6 +451,13 @@ class NivBotPipeline:
                               + sum(len(v) for v in access_rows.values()))
 
             engine_items, engine_inputs, assumption, not_considered = [], None, None, []
+            bhk_targets: list[tuple[str, str]] = []
+            bhk_rows: dict[str, dict[str, int]] = {}
+            if pq.bhk and pq.intent in ("locality_overview", "comparison") and pq.localities:
+                with trace.span("retrieval.sql") as sp:
+                    bhk_targets = [(r.name, r.locality_id) for r in pq.localities[:3]]
+                    bhk_rows = repo.bhk_counts([lid for _, lid in bhk_targets], pq.bhk)
+                    sp["bhk_rows"] = len(bhk_rows)
             engine_coverage: dict[str, int] | None = None
             engine_access: dict[str, dict] = {}
             engine_access_ids: dict[str, str] = {}
@@ -389,6 +467,13 @@ class NivBotPipeline:
                     engine_items, engine_inputs, assumption, not_considered, engine_coverage = self._run_engine(
                         conn, pq, city or repo.city_stats())
                     sp["results"] = len(engine_items)
+                if pq.bhk and pq.intent == "recommendation" and engine_items:
+                    with trace.span("retrieval.sql") as sp:
+                        shown_names = [i.locality for i in engine_items[:min(pq.top_n, 5)]]
+                        bhk_ids = A.ids_for_names(conn, shown_names)
+                        bhk_targets = [(n, bhk_ids[n]) for n in shown_names if n in bhk_ids]
+                        bhk_rows = repo.bhk_counts([lid for _, lid in bhk_targets], pq.bhk)
+                        sp["bhk_rows"] = len(bhk_rows)
                 asked = [a for a in pq.attributes if a in ACCESS_ATTRIBUTES]
                 if pq.intent == "recommendation" and asked and engine_items:
                     # Context only: accessibility never re-orders the engine's results.
@@ -442,15 +527,24 @@ class NivBotPipeline:
                     fields = []  # only accessibility / unsupported topics were asked about
                 else:
                     fields = E.fields_for(other_attrs, default)
+                # "Which suits a family better?": the lifestyle's own score, next to the engine's view.
+                life_fields = E.LIFESTYLE_FIELDS.get(pq.lifestyle or "", []) if pq.intent == "comparison" else []
+                fields = list(dict.fromkeys(fields + life_fields))
                 for p in ordered[:3]:
                     E.add_profile(ev, p, stats.get(p.locality_id), fields)
                     plan["fields"][p.name] = fields
                 if fields and len(ordered) > 1:
                     E.add_comparison_facts(ev, ordered, stats, other_attrs)
+                if life_fields and len(ordered) > 1:
+                    E.add_lifestyle_comparison(ev, ordered[:3], pq.lifestyle, life_fields)
                 if access_features:
                     for p in ordered[:3]:
                         A.add_values(ev, p.name, access_rows.get(p.locality_id, {}), access_features)
-                    if len(ordered) > 1:
+                    if len(ordered) > 2:
+                        A.add_comparison_many(ev, [p.name for p in ordered[:3]],
+                                              [access_rows.get(p.locality_id, {}) for p in ordered[:3]],
+                                              access_features)
+                    elif len(ordered) > 1:
                         A.add_comparison(ev, ordered[0].name, ordered[1].name,
                                          access_rows.get(ordered[0].locality_id, {}),
                                          access_rows.get(ordered[1].locality_id, {}), access_features)
@@ -461,25 +555,40 @@ class NivBotPipeline:
                 if engine_inputs:
                     limit = len(engine_items) if pq.intent == "comparison" else min(pq.top_n, 5)
                     E.add_engine_results(ev, engine_items, engine_inputs, limit, not_considered,
-                                         explain=1 if pq.intent == "recommendation" else 0)
-                    plan["result_localities"] = [i.locality for i in engine_items[:5]] if pq.intent == "recommendation" else None
+                                         explain=1 if pq.intent == "recommendation" and not pq.start else 0,
+                                         first_rank=pq.start + 1 if pq.intent == "recommendation" else 1)
+                    if pq.intent == "recommendation":
+                        E.add_exclusions(ev, [r.name for r in pq.excluded])
+                        plan["result_localities"] = [i.locality for i in engine_items[:5]]
+                        plan["ranked_source"] = "engine"
+                        plan["shown"] = pq.start + len(engine_items[:limit])
                     if pq.intent == "recommendation" and engine_coverage:
-                        E.add_engine_coverage(ev, engine_coverage, len(engine_items[:limit]))
+                        E.add_engine_coverage(ev, engine_coverage, len(engine_items[:limit]), pq.start)
                     if assumption:
                         plan["assumption"] = assumption
                     for name, lid in engine_access_ids.items():
                         A.add_values(ev, name, engine_access.get(lid, {}), engine_access_features)
+            if pq.intent in ("recommendation", "comparison") and pq.unresolved:
+                E.add_unresolved(ev, pq.unresolved, list(WORK_CLUSTER_LABELS.values()),
+                                 ["student", "family", "couple", "young professional"])
+            if pq.bhk and bhk_targets:
+                E.add_bhk_counts(ev, pq.bhk, bhk_targets, bhk_rows)
+            if pq.intent == "ranking" and pq.excluded:
+                E.add_exclusions(ev, [r.name for r in pq.excluded])
             if pq.intent == "ranking" and rank_feature:
                 E.add_ranking(ev, rank_feature, "ASC" if (rank_dir or RANKABLE_FEATURES[rank_feature]).upper() == "ASC" else "DESC",
                               ranking_rows, MIN_LISTINGS_FOR_RANKING)
                 plan["result_localities"] = [r["name"] for r in ranking_rows[:5]]
+                plan["ranked_source"] = "ranking"
             if combined:
                 feats, rows, measured_all, total = combined
                 A.add_combined_ranking(ev, feats, rows, measured_all, total, pq.weak_end)
                 plan["result_localities"] = [r["name"] for r in rows[:5]]
+                plan["ranked_source"] = "ranking"
             if pq.intent == "rent_filter":
                 shown = E.add_rent_filter(ev, rent_rows, pq.budget_min, pq.budget_max, pq.include_small)
                 plan["result_localities"] = shown[:5]
+                plan["ranked_source"] = "rent_filter"
             if pq.intent == "data_coverage":
                 A.add_coverage(ev, coverage_rows, MIN_LISTINGS_FOR_RANKING, list(UNSUPPORTED_ATTRIBUTES),
                                [r.locality_id for r in pq.localities], registry_total)
@@ -487,19 +596,32 @@ class NivBotPipeline:
                 A.add_ranking(ev, feat, rows, coverage, pq.weak_end)
                 if not plan.get("result_localities"):
                     plan["result_localities"] = [r["name"] for r in rows[:5]]
+                    plan["ranked_source"] = "ranking"
             for attr in pq.unsupported:
                 E.add_unavailable(ev, attr, [p.name for p in ordered] or None)
+            if freshness_rows:
+                E.add_freshness(ev, freshness_rows)
+            if city_rent:
+                E.add_city_rent(ev, city_rent)
             E.add_knowledge(ev, hits)
             sp["evidence_items"] = len(ev)
             sp["knowledge_items"] = len(hits)
         return plan
 
+    @staticmethod
+    def _asks_freshness(pq: ParsedQuery) -> bool:
+        return pq.freshness and pq.intent == "methodology" and not pq.localities
+
     def _direct_knowledge(self, pq: ParsedQuery) -> list:
-        if not pq.score_difference:
+        ids = SCORE_DIFFERENCE_CHUNKS if pq.score_difference else (
+            ["data_coverage#freshness"] if self._asks_freshness(pq) else [])
+        if not ids and pq.intent == "methodology" and pq.reliability and not pq.localities:
+            ids = ["data_coverage#sample-size-and-reliability"]
+        if not ids:
             return []
         from backend.app.rag.knowledge import KnowledgeHit
 
-        chunks = [self.knowledge.by_id(c) for c in SCORE_DIFFERENCE_CHUNKS]
+        chunks = [self.knowledge.by_id(c) for c in ids]
         return [KnowledgeHit(c, 1.0, "direct") for c in chunks if c is not None]
 
     def _timed_knowledge(self, queries):
@@ -519,6 +641,11 @@ class NivBotPipeline:
         # suitability questions with a user constraint do.
         return pq.intent == "comparison" and len(pq.localities) >= 2 and bool(
             pq.budget_qualitative or pq.budget_max or pq.lifestyle or pq.work_area)
+
+    @staticmethod
+    def _without_excluded(rows: list[dict], pq: ParsedQuery) -> list[dict]:
+        excluded = {r.name for r in pq.excluded}
+        return [r for r in rows if r.get("name") not in excluded]
 
     @staticmethod
     def _wants_all(pq: ParsedQuery) -> bool:
@@ -580,13 +707,24 @@ class NivBotPipeline:
         priority = pq.priority or ""
         work = pq.work_area or ""
         service = RecommendationService(RecommendationRepository(conn))
-        limit = 1000 if pq.intent in ("comparison", "ranking_explanation") else max(pq.top_n, 5)
+        page = max(pq.top_n, 5)
+        if pq.intent in ("comparison", "ranking_explanation"):
+            limit = 1000
+        else:
+            limit = min(pq.start + page + len(pq.excluded), 1000)
+        # BHK is deliberately not passed: it is evidence only (listing counts), never a ranking input.
         result = service.recommend(min_budget=min_b, max_budget=max_b, work=work, priority=priority,
                                    lifestyle=lifestyle, bhk=None, limit=limit)
         items = list(result.items)
+        # Exclusions remove localities from the engine's list; the order of the rest is the engine's.
+        excluded = {r.name for r in pq.excluded}
         if pq.intent == "comparison":
             wanted = {r.name for r in pq.localities}
             items = [i for i in items if i.locality in wanted]
+        else:
+            items = [i for i in items if i.locality not in excluded]
+        if pq.intent == "recommendation" and pq.start:
+            items = items[pq.start:]
         inputs = _engine_inputs_display(min_b, max_b, lifestyle, priority, work, assumed)
         coverage = None
         if pq.intent == "recommendation":

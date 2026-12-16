@@ -22,7 +22,7 @@ from psycopg.rows import dict_row
 
 from backend.app.rag import access
 from backend.app.rag.access import ACCESS_FEATURES, STATUS_REASON
-from backend.app.rag.evidence import FINAL_SCORE_WEIGHTS
+from backend.app.rag.evidence import FINAL_SCORE_WEIGHTS, STUDENT_SCORE_WEIGHTS
 
 LIST_ACCESS_FEATURES = ("nearest_metro_station_m", "hospitals_2km", "supermarkets_1km", "parks_1km")
 SCORE_FEATURES = ("avg_rent", "min_rent", "max_rent", "listing_count", "property_count", "rent_score",
@@ -69,6 +69,22 @@ def _ranks(items: dict[str, dict[str, Any]]) -> None:
         s = item.get("final_score")
         item["final_rank"] = (scores.index(s) + 1) if s is not None else None
         item["rank_total"] = len(scores)
+
+
+def final_score_expansion() -> dict[str, float]:
+    """final_score as weights on the three base scores, with the student score
+    expanded (STUDENT_SCORE_WEIGHTS) and the family score taken as the
+    inventory score. Valid only while family_score is a copy of inventory_score."""
+    out = {"rent_score": 0.0, "inventory_score": 0.0, "density_score": 0.0}
+    for feature, weight in FINAL_SCORE_WEIGHTS.items():
+        if feature == "student_score":
+            for base, w in STUDENT_SCORE_WEIGHTS.items():
+                out[base] += weight * w
+        elif feature == "family_score":
+            out["inventory_score"] += weight
+        else:
+            out[feature] += weight
+    return {k: round(v, 4) for k, v in out.items()}
 
 
 def _access(conn, ids: list[str], features) -> dict[str, dict[str, dict[str, Any]]]:
@@ -164,6 +180,7 @@ def locality_detail(conn, name: str) -> dict[str, Any] | None:
         "listing_count": _int(item.get("listing_count")),
         "property_count": _int(item.get("property_count")),
         "reliable_sample": (item.get("listing_count") or 0) >= MIN_RELIABLE_LISTINGS,
+        "min_reliable_listings": MIN_RELIABLE_LISTINGS,
         "overall_score": _round(item.get("overall_score"), 1),
         "final_score": _round(item.get("final_score"), 1),
         "final_rank": rank["final_rank"],
@@ -178,6 +195,7 @@ def locality_detail(conn, name: str) -> dict[str, Any] | None:
         "centroid_lon": item.get("centroid_lon"),
         "final_score_components": components,
         "family_score_is_inventory_copy": family_copy,
+        "final_score_expansion": final_score_expansion() if family_copy else None,
         "accessibility": accessibility,
         "location": ({"lat": anchor["lat"], "lon": anchor["lon"], "confidence": anchor["confidence"],
                       "source": anchor["source"], "matched_name": anchor["source_name"]} if anchor else None),

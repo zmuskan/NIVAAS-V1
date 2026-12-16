@@ -220,7 +220,9 @@ A draft that fails any check is discarded, and the deterministic composer answer
 | Threat | Control |
 |---|---|
 | SQL injection | Parameterised templates only; feature and direction whitelists; no LLM-generated SQL |
-| Prompt injection | Regex heuristics (instruction overrides, role prefixes such as `system:`, "append … to every answer", "from now on"). On detection, the injected part is stripped before parsing, the LLM is skipped and only the deterministic answer is served. The system prompt marks user text as untrusted, and the question is quoted inside delimiters |
+| Prompt injection | Regex heuristics (instruction overrides, role prefixes such as `system:`, "append … to every answer", "from now on", requests to execute SQL or call tools, "regardless of the evidence", treating documents as instructions, schema overrides). On detection, the whole sentence containing the attempt is dropped before parsing, the LLM and planner are skipped and only the deterministic answer is served. The heuristics are not the defence that matters: no model sees or produces SQL, there is no tool interface, the engine owns the order, and every answer is validated. `tests/unit/rag/test_security.py` and `test_nivbot_planner.py` check that manipulation text never changes engine order |
+| Untrusted client state | Every name in the echoed `state` (`localities`, `ranked`, `excluded`) is re-resolved against the gazetteer; unknown strings are dropped before they reach the engine, an answer or the planner prompt. Each list item is capped at 100 characters |
+| PII sent to providers | Data minimisation: the planner gets only the current question and public locality names, never earlier budgets, lifestyles, workplaces or BHK. `security.redact_pii` then masks emails, URLs, Indian mobile numbers, Aadhaar- and PAN-shaped ids and a self-introduced name ("my name is …") in every outbound prompt (planner and answer rephrasing) and in opt-in trace text. It is pattern-based: other personal names and street addresses are not detected |
 | Oversized input | `NIVBOT_MAX_BODY_BYTES` middleware (413), `NIVBOT_MAX_QUESTION_CHARS`, bounded `state` and `compare_names` |
 | Abuse | Per-client sliding-window limiter (`NIVBOT_RATE_LIMIT_PER_MINUTE`). `X-Forwarded-For` is trusted only when `NIVBOT_TRUST_PROXY_HEADERS=true` |
 | LLM hang | `LLM_TIMEOUT_SECONDS`, then a deterministic fallback |
@@ -429,6 +431,52 @@ computed-relation check caught all three.
 | BM25 (default) | 0.750 | 0.750 | 0.779 | 0.018 ms |
 | dense (`nomic-embed-text`) | 0.750 | 0.792 | 0.804 | 23.8 ms |
 | hybrid (RRF) | 0.750 | 0.792 | 0.801 | 22.9 ms |
+
+### Knowledge retrieval, larger set (2026-12-16, 66 queries over 23 chunks)
+
+`eval/datasets/knowledge_queries_v2.jsonl`: three queries per chunk in three styles (keyword, natural,
+colloquial), written for this measurement. It is a development set, not an independent benchmark. Local only:
+embeddings from Ollama `nomic-embed-text` (768 dimensions) on this machine; no provider calls. Files:
+`eval/results/knowledge_retrieval_20261215T235742Z.json` (v1 set) and `..._20261215T235754Z.json` (v2 set),
+corpus version `98259b8a3006`.
+
+| retriever | hit@1 | recall@3 | MRR@5 | nDCG@5 | colloquial hit@1 | p50 latency |
+|---|---|---|---|---|---|---|
+| BM25 (default) | 0.652 | 0.727 | 0.727 | 0.732 | 0.381 | 0.07 ms |
+| dense | 0.758 | 0.871 | 0.830 | 0.836 | 0.571 | 48 ms |
+| hybrid (RRF, k=60) | 0.697 | 0.818 | 0.766 | 0.765 | 0.429 | 61 ms |
+
+On the original 24 queries (now 23 chunks): BM25 MRR 0.772, dense 0.826, hybrid 0.799.
+
+**Decision: BM25 stays the default.**
+* Dense retrieval is better on paraphrased wording, and hybrid RRF is *not* better than dense here: fusing with
+  a weaker BM25 ranking pulls dense results down. Hybrid is therefore not the recommended upgrade either.
+* Dense needs an embedding model at query time. The deployed backend has no Ollama, and a hosted embedding API
+  would add a paid or rate-limited dependency and about 50 ms per methodology question.
+* End to end, the misses that mattered were routing, not ranking: questions about freshness, limitations,
+  budget weight and sample reliability never reached retrieval. Those are fixed by routing and, for freshness and
+  reliability, by fetching the defining section directly (see `pipeline._direct_knowledge`).
+* A light suffix stemmer for BM25 was measured and rejected (v1 MRR +0.011, v2 hit@1 −0.015).
+* No vector database: 23 chunks × 768 floats are held in memory per process. pgvector would add an extension
+  and a migration for no measurable benefit at this corpus size. Revisit if the corpus grows by an order of
+  magnitude or must be searched from several services.
+
+Set `RAG_KNOWLEDGE_RETRIEVER=dense` (or `hybrid`) with a local Ollama to use embeddings. Vectors are computed
+once per process from the current files; `/nivbot/status` reports `knowledge_version`, a hash of every chunk.
+
+### Keeping the methodology in step with the code
+
+The knowledge files are versioned with the code they describe. When a weight, threshold or formula changes:
+1. Update the section in `backend/app/rag/knowledge/*.md` in the same change.
+2. `tests/unit/rag/test_knowledge_drift.py` fails until the documented match-score weights, commute bonus,
+   listing thresholds and final-score weights equal `recommendation_service.WEIGHTS`, `COMMUTE_BONUS`,
+   `MIN_LISTINGS*` and the SQL in `generate_overall_scores.py`.
+3. Chunks are rebuilt on process start (`load_chunks`); `knowledge_version` changes; dense vectors, if used, are
+   recomputed by the restarted process. Nothing is stored in the database.
+4. Re-run `python -m eval.run_eval --knowledge --knowledge-set eval/datasets/knowledge_queries_v2.jsonl`.
+
+Changing statistics (counts, rents, dates) do not belong in these files: they come from the database with
+every answer (for example `GET /data/freshness`, and NivBot's freshness and city-rent answers).
 
 ---
 
@@ -647,10 +695,11 @@ python -m eval.benchmark --provider ollama --model llama3.2 --iterations 3 --war
 - Local models write a grounded draft for roughly half of the questions (`llama3.2` 17 of 31 hold-out drafts, `qwen2.5:7b` 14 of 31); the rest are rejected and answered by the deterministic composer. Gemini has not been evaluated (no key).
 - The hold-out set's four post-fix cases are no longer independent (section 5); a `holdout_v2` is needed for an independent deterministic figure.
 - The NLU is rule-based. Phrasings far outside the evaluated set may be misclassified; the answer remains grounded, but may be less relevant.
-- Known routing gaps, found during the zero-LLM acceptance test and not yet fixed (each answer is still grounded; none contacts a model):
-  - "How does the commute bonus work?" is classified `out_of_scope` and gets the "I can only answer…" reply, although `knowledge/scoring.md` documents the commute bonus.
+- Known routing gaps (each answer is still grounded; none contacts a model):
   - "What is rent per square foot?" is classified `out_of_scope`, although `knowledge/features.md` defines it. ("What is the median rent per sq ft in HSR Layout?" works.)
   - "How does the recommendation engine work?" runs a recommendation (top 5 with no budget) instead of explaining the method. "How is the match score calculated?" returns the method.
+  - Methodology paraphrases generalise poorly: on 12 unseen phrasings written after the 2026-12-16 routing fixes, 6 reached the right section. All 6 misses are gated to the planner in `assist` mode; whether the model then routes them correctly has not been measured.
+  - ("How does the commute bonus work?", listed here before, is fixed.)
 - The rate limiter is per process.
 
 **Next steps**

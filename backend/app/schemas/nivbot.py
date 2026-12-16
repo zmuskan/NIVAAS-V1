@@ -1,6 +1,9 @@
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 
 from pydantic import BaseModel, Field
+
+# One locality or attribute name; the longest real name is about 30 characters.
+Name = Annotated[str, Field(max_length=100)]
 
 
 class ConversationState(BaseModel):
@@ -11,25 +14,33 @@ class ConversationState(BaseModel):
     unknown names are dropped, and every field is bounded.
     """
 
-    localities: List[str] = Field(default_factory=list, max_length=5)
+    localities: List[Name] = Field(default_factory=list, max_length=5)
     intent: Optional[str] = Field(default=None, max_length=40)
-    attributes: List[str] = Field(default_factory=list, max_length=12)
+    attributes: List[Name] = Field(default_factory=list, max_length=12)
     budget_min: Optional[float] = Field(default=None, ge=0, le=10_000_000)
     budget_max: Optional[float] = Field(default=None, ge=0, le=10_000_000)
     budget_qualitative: bool = False
     lifestyle: Optional[str] = Field(default=None, max_length=40)
     priority: Optional[str] = Field(default=None, max_length=40)
     work_area: Optional[str] = Field(default=None, max_length=60)
-    discussed: List[str] = Field(default_factory=list, max_length=12)
+    discussed: List[Name] = Field(default_factory=list, max_length=12)
     turns: int = Field(default=0, ge=0, le=100)
-    ranked: List[str] = Field(default_factory=list, max_length=5)
+    ranked: List[Name] = Field(default_factory=list, max_length=5)
+    # Where ``ranked`` came from ("engine", "ranking" or "rent_filter"), and how many
+    # engine results were already shown ("show me something else").
+    ranked_source: Optional[str] = Field(default=None, max_length=20)
+    shown: int = Field(default=0, ge=0, le=50)
+    # Localities the user excluded; active until lifted. Re-resolved like ``localities``.
+    excluded: List[Name] = Field(default_factory=list, max_length=10)
+    # Requested BHK: listing-count evidence only, never a ranking input.
+    bhk: Optional[int] = Field(default=None, ge=1, le=10)
 
 
 class NivBotRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     locality_name: str = Field(default="", max_length=150)
     mode: str = Field(default="locality", max_length=20)
-    compare_names: List[str] = Field(default_factory=list, max_length=10)
+    compare_names: List[Name] = Field(default_factory=list, max_length=10)
     state: Optional[ConversationState] = None
 
 
@@ -43,6 +54,7 @@ class Citation(BaseModel):
     value: Any = None
     display: str
     source: str
+    source_label: str  # plain-language provenance for display
     as_of: Optional[str] = None
     note: Optional[str] = None
 

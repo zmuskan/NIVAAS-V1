@@ -1,7 +1,6 @@
 import { Fragment, useState } from "react";
 
 import type { NivBotEvidence } from "@/lib/api";
-import { sourceLabel } from "@/lib/format";
 
 const MARKER = /(\[(?:E|K)\d+\])/g;
 
@@ -83,7 +82,7 @@ export function Sources({ citations }: { citations: NivBotEvidence[] }) {
                                     </>
                                 )}
                                 <span className="block text-text-tertiary">
-                                    {sourceLabel(c)}
+                                    {c.source_label}
                                     {c.as_of ? `, as of ${c.as_of}` : ""}
                                 </span>
                             </span>

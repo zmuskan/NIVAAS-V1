@@ -8,11 +8,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+# backend/.env (git-ignored, like the root .env) holds backend-only secrets such
+# as GROQ_API_KEY. Later files win; real environment variables beat both, and a
+# missing file is skipped, so hosted deployments are unaffected.
+BACKEND_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=ENV_FILE,
+        env_file=(ENV_FILE, BACKEND_ENV_FILE),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -46,6 +50,36 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 25.0
     LLM_MAX_OUTPUT_TOKENS: int = 350
     LLM_TEMPERATURE: float = 0.1
+
+    # -------------------------------------------------
+    # Query planner (Phase D; docs/PLANNER.md). The LLM only interprets the
+    # question into a validated QueryPlan; retrieval, ranking and answers stay
+    # deterministic. off (default) | shadow (call + log, never used) | assist.
+    # Provider: Groq free plan via its OpenAI-compatible API. Without
+    # GROQ_API_KEY the planner never makes a request.
+    # -------------------------------------------------
+    NIVBOT_PLANNER_MODE: str = "off"
+    GROQ_API_KEY: str = ""
+    PLANNER_BASE_URL: str = "https://api.groq.com/openai/v1"
+    PLANNER_MODEL: str = "openai/gpt-oss-20b"
+    # json_schema (strict, constrained decoding) | json_object (for models without strict support)
+    PLANNER_RESPONSE_FORMAT: str = "json_schema"
+    PLANNER_TIMEOUT_SECONDS: float = 6.0
+    PLANNER_CONNECT_TIMEOUT_SECONDS: float = 3.0
+    PLANNER_MAX_RETRIES: int = 1          # only on timeout, 429, 5xx or connection failure
+    PLANNER_MAX_TOKENS: int = 400
+    # Sent as reasoning_effort (low | medium | high) for reasoning models such as
+    # gpt-oss, whose hidden reasoning counts against PLANNER_MAX_TOKENS. Empty: not sent.
+    PLANNER_REASONING_EFFORT: str = "low"
+    PLANNER_BREAKER_FAILURES: int = 3     # consecutive failures that open the circuit
+    PLANNER_BREAKER_COOLDOWN_SECONDS: float = 60.0
+    # This app's own daily cap (UTC day), applied in addition to whatever limits
+    # the provider reports in its rate-limit headers.
+    PLANNER_MAX_CALLS_PER_DAY: int = 50
+    # Exact-match cache of validated plans (same prompt, model and schema). Saves free-tier
+    # quota on repeated questions; plans are still re-validated against the current state.
+    PLANNER_CACHE_TTL_SECONDS: float = 3600.0   # 0 disables the cache
+    PLANNER_CACHE_MAX_ENTRIES: int = 256
 
     # Prompt context serialisation: compact (line format) | json
     RAG_CONTEXT_FORMAT: str = "compact"

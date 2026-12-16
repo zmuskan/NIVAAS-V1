@@ -206,6 +206,31 @@ def _strengths_weaknesses(ev: EvidenceSet, loc: str) -> str:
     return " ".join(out)
 
 
+def _bhk_lines(ev: EvidenceSet, pq: ParsedQuery, ranking_note: bool) -> list[str]:
+    """Listings of the requested BHK, as evidence. They never re-order a ranking."""
+    rows = [e for e in ev.items if e.field == "bhk_listings"]
+    if not rows:
+        return []
+    note = " (evidence only: BHK does not change the ranking)" if ranking_note else ""
+    out = [f"{pq.bhk} BHK listings in the NIVAAS sample{note}{_c(rows[0])}:"]
+    out.extend(f"• {e.locality}: {e.display}{_c(e)}" for e in rows)
+    small = [e.locality for e in rows if e.note or e.value is None]
+    if small:
+        out.append(f"{', '.join(small)} {'has' if len(small) == 1 else 'have'} too few listings in the sample to "
+                   f"say whether {pq.bhk} BHK homes are really available there.")
+    out.append("These are listings in NIVAAS's sample, not the live market.")
+    return out
+
+
+def _constraint_lines(ev: EvidenceSet) -> list[str]:
+    """Constraints the user stated that were not applied, and localities left out on request."""
+    out = [f"Not applied: {e.display}{_c(e)}." for e in ev.items if e.field.startswith("unresolved:")]
+    excl = ev.find(None, "engine_exclusions")
+    if excl:
+        out.append(f"{excl.display[0].upper()}{excl.display[1:]}{_c(excl)}.")
+    return out
+
+
 def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list[str]] | None = None,
             assumption: str | None = None) -> str:
     intent = pq.intent
@@ -215,6 +240,14 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
 
     if intent == "greeting":
         return "Hi! " + CAPABILITIES
+    if intent == "clarification":
+        options = list(getattr(pq, "clarify_options", []) or [])
+        listed = f" The localities in this conversation are: {', '.join(options)}." if options else ""
+        if pq.clarify == "which locality":
+            return (f"Which locality do you mean?{listed} Name one, for example \"what data is missing for "
+                    f"{options[0] if options else 'HSR Layout'}?\"")
+        return (f"Which localities do you mean?{listed} Name them, for example \"compare "
+                f"{options[0] if options else 'HSR Layout'} and {options[1] if len(options) > 1 else 'Koramangala'}\".")
     if intent == "help":
         return CAPABILITIES
     if intent in ("out_of_scope", "unknown"):
@@ -277,6 +310,16 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
         lines.append("Match score: " + " ".join(match))
         return "\n\n".join(lines)
 
+    if intent == "methodology" and ev.find(None, "freshness:rental_listings"):
+        lines.append("NIVAAS data is refreshed by hand, not on a schedule. Last loads in this database:")
+        for e in ev.items:
+            if e.field.startswith("freshness:"):
+                lines.append(f"• {e.label}: {e.display}{_c(e)}.")
+        note = next((k for k in ev.of_kind("knowledge") if k.field == "data_coverage#freshness"), None)
+        if note:
+            lines.append(_cite_each(note.display, note.id, 2))
+        return "\n".join(lines)
+
     if intent == "methodology":
         t = pq.normalized
 
@@ -292,6 +335,22 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
             body = " ".join(focus(k)) or _cite_each(k.display, k.id, 3)
             lines.append(f"{k.label.split(' (')[0]}: " + body)
         return "\n\n".join(lines) or "I couldn't find documentation for that in the NIVAAS methodology notes."
+
+    if intent == "city_rent":
+        n, med = ev.find(None, "city_rent_sample"), ev.find(None, "city_median_rent")
+        if not (n and med):
+            return "I couldn't read the listing rents."
+        lo, hi, mean = ev.find(None, "city_min_rent"), ev.find(None, "city_max_rent"), ev.find(None, "city_mean_rent")
+        lines.append(f"Across the NIVAAS listing sample ({n.display}{_c(n)}), the median asking rent is "
+                     f"{med.display}{_c(med)}.")
+        if lo and hi:
+            lines.append(f"The lowest asking rent is {lo.display}{_c(lo)} and the highest is {hi.display}{_c(hi)}; "
+                         f"the average, {mean.display}{_c(mean)}, is above the median, so the median is the better guide "
+                         f"to a typical rent."
+                         if mean else f"The lowest is {lo.display}{_c(lo)} and the highest {hi.display}{_c(hi)}.")
+        lines.append("These are asking rents from one scraped snapshot, not the whole Bengaluru market. "
+                     "Ask \"which localities are cheapest?\" for a locality ranking.")
+        return "\n".join(lines)
 
     if intent == "rent_filter":
         d = ev.find(None, "rent_filter")
@@ -329,11 +388,18 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
     if intent == "recommendation":
         inputs = ev.find(None, "engine_inputs")
         ranked = ev.of_kind("engine")
-        if not ranked:
+        start = getattr(pq, "start", 0)
+        if not ranked and start:
+            cov = ev.find(None, "engine_coverage")
+            lines.append(f"There are no more matches for these inputs beyond the ones already shown"
+                         f"{_c(cov or inputs)}. Widen the budget or change a constraint to see others.")
+        elif not ranked:
             lines.append("The recommendation engine found no localities matching those constraints"
                          f"{_c(inputs)}. Try a wider budget range.")
         else:
-            lines.append(f"Top matches from the NIVAAS recommendation engine{_c(inputs)}:")
+            lead = "More matches, continuing the same engine order" if start else \
+                "Top matches from the NIVAAS recommendation engine"
+            lines.append(f"{lead}{_c(inputs)}:")
             ranked = [e for e in ranked if e.field == "engine_rank"]
             lines.extend(f"{e.display}{_c(e)}" for e in ranked)
             small = [e.locality for e in ranked if e.note]
@@ -343,9 +409,11 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
             cov = ev.find(None, "engine_coverage")
             if cov:
                 lines.append(f"Coverage: {cov.display}{_c(cov)}.")
+        lines.extend(_constraint_lines(ev))
         breakdown = ev.find(ranked[0].locality, "engine_breakdown") if ranked else None
         if breakdown:
             lines.append(f"Why {breakdown.locality} is first: {breakdown.display}{_c(breakdown)}.")
+        lines.extend(_bhk_lines(ev, pq, ranking_note=True))
         if ranked and getattr(pq, "work_area_source", None) == "near" and inputs and "not one of" not in inputs.display:
             ignored_ = ev.find(None, "engine_not_considered")
             lines.append(f"I read \"near {pq.work_area.title()}\" as your work area: localities in that work-area "
@@ -385,6 +453,7 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
                              "separately to see the individual rankings.")
             lines.append(f"Method: {combined.display}{_c(combined)}.")
             lines.append(_access_caveat(ev))
+            lines.extend(_constraint_lines(ev))
             return "\n".join(lines)
         for definition in [e for e in ev.of_kind("constraint") if e.field.startswith("ranking:")]:
             feature = definition.field.split(":", 1)[1]
@@ -397,6 +466,7 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
         caveat = _access_caveat(ev)
         if caveat:
             lines.append(caveat)
+        lines.extend(_constraint_lines(ev))
         return "\n".join(lines)
 
     if intent == "ranking_explanation":
@@ -460,7 +530,10 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
         # Conclusions first (computed comparisons), then each locality's figures.
         conclusions = [e for e in ev.of_kind("derived") if e.locality is None]
         if conclusions:
-            title = "Overall comparison" if pq.summary else f"{localities[0]} vs {localities[1]}"
+            shown_names = localities[:3]
+            title = "Overall comparison" if pq.summary else (
+                f"{shown_names[0]} vs {shown_names[1]}" if len(shown_names) == 2
+                else f"{', '.join(shown_names[:-1])} and {shown_names[-1]}")
             lines.append(f"{title}:")
             lines.extend(f"• {e.display}{_c(e)}." for e in conclusions)
         for e in ev.of_kind("derived"):
@@ -496,6 +569,8 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
             inputs = ev.find(None, "engine_inputs")
             lines.append(f"Recommendation engine order for these{_c(inputs)}: " +
                          "; ".join(f"{e.display}{_c(e)}" for e in engine_rows))
+        lines.extend(_constraint_lines(ev))
+        lines.extend(_bhk_lines(ev, pq, ranking_note=bool(engine_rows)))
         if unavailable:
             lines.append(unavailable)
         note = _sample_warning(ev, localities)
@@ -521,6 +596,7 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
         for e in ev.of_kind("derived"):
             if e.field == "budget_fit":
                 lines.append(f"{e.locality}: {e.display}{_c(e)}.")
+        lines.extend(_bhk_lines(ev, pq, ranking_note=False))
         if unavailable:
             lines.append(unavailable)
         note = _sample_warning(ev, localities)

@@ -1,0 +1,230 @@
+{
+  "run_at": "20261215T235742Z",
+  "commit": "e872a6c-dirty",
+  "dataset": "knowledge_queries.jsonl",
+  "dataset_sha256": "256bf6bdc606",
+  "queries": 24,
+  "chunks": 23,
+  "corpus_version": "98259b8a3006",
+  "embed_model": "nomic-embed-text",
+  "embedding_dims": 768,
+  "results": {
+    "bm25": {
+      "hit@1": 0.75,
+      "recall@3": 0.7708,
+      "mrr@5": 0.7722,
+      "ndcg@5": 0.7641,
+      "by_style": {
+        "all": {
+          "hit@1": 0.75,
+          "recall@3": 0.7708,
+          "mrr@5": 0.7722,
+          "ndcg@5": 0.7641
+        }
+      },
+      "latency_ms_p50": 0.068,
+      "latency_ms_p95": 0.125
+    },
+    "dense": {
+      "hit@1": 0.7917,
+      "recall@3": 0.8125,
+      "mrr@5": 0.8264,
+      "ndcg@5": 0.8074,
+      "by_style": {
+        "all": {
+          "hit@1": 0.7917,
+          "recall@3": 0.8125,
+          "mrr@5": 0.8264,
+          "ndcg@5": 0.8074
+        }
+      },
+      "latency_ms_p50": 48.305,
+      "latency_ms_p95": 58.862
+    },
+    "hybrid": {
+      "hit@1": 0.75,
+      "recall@3": 0.8333,
+      "mrr@5": 0.7986,
+      "ndcg@5": 0.7938,
+      "by_style": {
+        "all": {
+          "hit@1": 0.75,
+          "recall@3": 0.8333,
+          "mrr@5": 0.7986,
+          "ndcg@5": 0.7938
+        }
+      },
+      "latency_ms_p50": 53.811,
+      "latency_ms_p95": 74.879
+    }
+  },
+  "top1_misses": {
+    "bm25": [
+      {
+        "q": "what weights go into the overall ranking number",
+        "top": [
+          "data_coverage#overall-score"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "how do you decide if a place is affordable",
+        "top": [
+          "scoring#lifestyle-and-priority-mapping"
+        ],
+        "relevant": [
+          "features#rent-score-affordability",
+          "scoring#budget-fit"
+        ]
+      },
+      {
+        "q": "does living close to my office matter in the recommendations",
+        "top": [
+          "features#rent-score-affordability"
+        ],
+        "relevant": [
+          "scoring#commute-bonus"
+        ]
+      },
+      {
+        "q": "what makes a locality good for students",
+        "top": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ],
+        "relevant": [
+          "features#student-score",
+          "scoring#lifestyle-and-priority-mapping"
+        ]
+      },
+      {
+        "q": "is the neighbourhood safe at night",
+        "top": [
+          "features#density-score-rental-activity"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      },
+      {
+        "q": "how old is the rental data and when was it updated",
+        "top": [
+          "features#density-score-rental-activity"
+        ],
+        "relevant": [
+          "data_coverage#freshness"
+        ]
+      }
+    ],
+    "dense": [
+      {
+        "q": "what weights go into the overall ranking number",
+        "top": [
+          "data_coverage#overall-score"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "how do you decide if a place is affordable",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "features#rent-score-affordability",
+          "scoring#budget-fit"
+        ]
+      },
+      {
+        "q": "does living close to my office matter in the recommendations",
+        "top": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ],
+        "relevant": [
+          "scoring#commute-bonus"
+        ]
+      },
+      {
+        "q": "what makes a locality good for students",
+        "top": [
+          "scoring#why-one-locality-ranks-above-another"
+        ],
+        "relevant": [
+          "features#student-score",
+          "scoring#lifestyle-and-priority-mapping"
+        ]
+      },
+      {
+        "q": "how many homes are available to rent in an area",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#inventory-score-availability",
+          "features#listing-count-and-property-count"
+        ]
+      }
+    ],
+    "hybrid": [
+      {
+        "q": "what weights go into the overall ranking number",
+        "top": [
+          "data_coverage#overall-score"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "how do you decide if a place is affordable",
+        "top": [
+          "scoring#lifestyle-and-priority-mapping"
+        ],
+        "relevant": [
+          "features#rent-score-affordability",
+          "scoring#budget-fit"
+        ]
+      },
+      {
+        "q": "does living close to my office matter in the recommendations",
+        "top": [
+          "features#rent-score-affordability"
+        ],
+        "relevant": [
+          "scoring#commute-bonus"
+        ]
+      },
+      {
+        "q": "what makes a locality good for students",
+        "top": [
+          "scoring#why-one-locality-ranks-above-another"
+        ],
+        "relevant": [
+          "features#student-score",
+          "scoring#lifestyle-and-priority-mapping"
+        ]
+      },
+      {
+        "q": "how many homes are available to rent in an area",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#inventory-score-availability",
+          "features#listing-count-and-property-count"
+        ]
+      },
+      {
+        "q": "is the neighbourhood safe at night",
+        "top": [
+          "features#density-score-rental-activity"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      }
+    ]
+  }
+}

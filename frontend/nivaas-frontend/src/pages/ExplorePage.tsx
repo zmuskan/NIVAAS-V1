@@ -61,7 +61,7 @@ export default function ExplorePage() {
     const rows = useMemo(() => {
         const needle = search.trim().toLowerCase();
         const ceiling = Number(maxRent) > 0 ? Number(maxRent) : null;
-        return (localities.data ?? [])
+        return (localities.data?.items ?? [])
             .filter((l) => !needle || l.locality.toLowerCase().includes(needle))
             .filter((l) => ceiling === null || (l.avg_rent !== null && l.avg_rent <= ceiling))
             .filter((l) => !reliableOnly || l.reliable_sample)
@@ -69,8 +69,9 @@ export default function ExplorePage() {
             .sort(bySort(sort));
     }, [localities.data, search, maxRent, reliableOnly, mappedOnly, sort]);
 
-    const total = localities.data?.length ?? 0;
-    const mapped = localities.data?.filter((l) => l.has_location).length ?? 0;
+    const total = localities.data?.items.length ?? 0;
+    const threshold = localities.data?.min_reliable_listings;
+    const mapped = localities.data?.items.filter((l) => l.has_location).length ?? 0;
 
     return (
         <PageLayout aside={<NivBot contextKey="explore" />}>
@@ -122,7 +123,7 @@ export default function ExplorePage() {
                         onChange={(e) => setReliableOnly(e.target.checked)}
                         className="accent-signal-500"
                     />
-                    At least 5 listings
+                    {threshold !== undefined ? `At least ${threshold} listings` : "Reliable sample only"}
                 </label>
                 <label className="flex items-center gap-2">
                     <input
@@ -148,7 +149,11 @@ export default function ExplorePage() {
                         <Empty title="No locality matches these filters" />
                     ) : (
                         <>
-                            <LocalityTable rows={rows.slice(0, visible)} selection={selection} />
+                            <LocalityTable
+                                rows={rows.slice(0, visible)}
+                                selection={selection}
+                                threshold={localities.data.min_reliable_listings}
+                            />
                             <div className="mt-3 flex flex-wrap items-center gap-4 text-body-sm text-text-secondary">
                                 <span>
                                     Showing {Math.min(visible, rows.length)} of {rows.length}
@@ -175,9 +180,11 @@ export default function ExplorePage() {
 function LocalityTable({
     rows,
     selection,
+    threshold,
 }: {
     rows: LocalitySummary[];
     selection: CompareSelection;
+    threshold: number;
 }) {
     return (
         <div className="mt-4 max-h-[70vh] overflow-auto rounded border border-line-dark">
@@ -229,7 +236,7 @@ function LocalityTable({
                             <td className="px-3 py-2.5 text-right font-mono">
                                 {count(l.listing_count)}
                                 {!l.reliable_sample && (
-                                    <span className="ml-1 text-brass-500" title="Fewer than 5 listings: small sample">
+                                    <span className="ml-1 text-brass-500" title={`Fewer than ${threshold} listings: small sample`}>
                                         *
                                     </span>
                                 )}
@@ -253,7 +260,7 @@ function LocalityTable({
                 </tbody>
             </table>
             <p className="border-t border-line-dark px-4 py-2 text-caption font-normal text-text-tertiary">
-                * Fewer than 5 listings: rent and scores rest on a small sample. Distances are straight-line from the
+                * Fewer than {threshold} listings: rent and scores rest on a small sample. Distances are straight-line from the
                 locality's reference point.
             </p>
         </div>

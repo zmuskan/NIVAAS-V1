@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from backend.app.repositories.recommendation_repository import RecommendationRepository
+from backend.app.services.landmarks import find_landmark
 from backend.app.schemas.locality_recommendation import (
     LocalityRecommendationListResponse,
     LocalityRecommendationResponse,
@@ -66,7 +67,8 @@ PRIORITIES = ("affordable", "choices", "active", "quiet")
 
 
 def resolve_work_cluster(work: str) -> str | None:
-    """Work-area group for a cluster key ("electronic_city") or member name ("Electronics City")."""
+    """Work-area group for a cluster key ("electronic_city"), member name ("Electronics City")
+    or active workplace landmark ("Manyata Tech Park")."""
     text = (work or "").strip().lower()
     if not text:
         return None
@@ -76,7 +78,9 @@ def resolve_work_cluster(work: str) -> str | None:
     for cluster, members in WORK_CLUSTERS.items():
         if any(text == m.lower() for m in members):
             return cluster
-    return None
+    # Curated workplace landmarks (active, multi-stop evidence only): see services/landmarks.py.
+    landmark = find_landmark(text)
+    return landmark.cluster if landmark else None
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,12 @@ class _Scores:
 
         return cls(get("final_score"), get("student_score"), get("family_score"),
                    get("inventory_score"), get("density_score"), get("rent_score"))
+
+
+def term_scores(**values: float) -> _Scores:
+    """Locality scores for describing the engine's terms without a locality (all 0 unless given)."""
+    fields = ("final", "student", "family", "inventory", "density", "rent")
+    return _Scores(**{f: float(values.get(f, 0.0)) for f in fields})
 
 
 def budget_fit(avg_rent: float, min_budget: float, max_budget: float) -> float:

@@ -380,6 +380,29 @@ def add_comparison(ev: EvidenceSet, a: str, b: str, rows_a: dict, rows_b: dict, 
                "computed from " + feat, relation=(f"access:{feat}", win, lose), topic=spec.attribute)
 
 
+def add_comparison_many(ev: EvidenceSet, names: list[str], rows: list[dict], features: list[str]) -> None:
+    """Order three or more localities on each measured feature, best first (computed in code)."""
+    for feat in features:
+        spec = ACCESS_FEATURES[feat]
+        vals = [(n, float(r[feat]["feature_value"])) for n, r in zip(names, rows)
+                if r.get(feat) and r[feat]["feature_value"] is not None]
+        if len(vals) < 2:
+            continue
+        ordered = sorted(vals, key=lambda x: -x[1] if spec.higher_is_better else x[1])
+        listing = ", ".join(f"{n} {display(feat, v)}" for n, v in ordered)
+        if ordered[0][1] == ordered[-1][1]:
+            text = f"{', '.join(n for n, _ in ordered)} are level on {spec.label} ({display(feat, ordered[0][1])})"
+            relation = None
+        elif spec.unit == "m":
+            text = f"Nearest mapped {spec.noun}, closest first (straight line): {listing}"
+            relation = (f"access:{feat}", ordered[0][0], ordered[-1][0])
+        else:
+            text = f"{spec.label.capitalize()}, most first: {listing}"
+            relation = (f"access:{feat}", ordered[0][0], ordered[-1][0])
+        ev.add("derived", spec.attribute, None, f"{feat}_gap", f"{spec.label} comparison", None, text,
+               "computed from " + feat, relation=relation, topic=spec.attribute)
+
+
 def add_ranking(ev: EvidenceSet, feature: str, rows: list[dict[str, Any]], coverage: dict[str, int],
                 weak_end: bool = False) -> None:
     spec = ACCESS_FEATURES[feature]

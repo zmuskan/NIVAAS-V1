@@ -21,6 +21,7 @@ NivBot calls this engine directly. It shows the engine's order and never re-rank
 ## Budget fit
 Source: recommendation_service.py.
 Budget fit is 100 when the locality's average rent is inside the budget range. Below the minimum it is max(60, 100 − (min − avg) ÷ min × 40). Above the maximum it is max(0, 100 − (avg − max) ÷ max × 100).
+In practice the engine's candidate query only admits localities whose average rent is inside the budget range, so every recommended locality gets a budget fit of 100. The 0.20 budget weight therefore adds the same 20 points to every candidate and does not change the order: the budget decides which localities are considered, not how they rank. This is a known, documented property of the current engine; alternative budget-fit formulas have been analysed offline and have not been adopted.
 When a user says "limited budget" without a number, NivBot uses the median of locality average rents as the ceiling and says so in the answer.
 
 ## Lifestyle and priority mapping

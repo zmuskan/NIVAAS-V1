@@ -329,7 +329,8 @@ Interactive documentation is served at `http://localhost:8000/docs`. The main en
 | `POST /recommend`, `GET /recommend/options` | ranked recommendations with score components; form options |
 | `GET /localities`, `GET /localities/{name}` | all scored localities; one locality with scores, accessibility and location |
 | `POST /nivbot/chat` | NivBot answer with citations and conversation state |
-| `GET /nivbot/status`, `GET /nivbot/metrics` | active mode; latency and quality counters |
+| `GET /nivbot/status`, `GET /nivbot/metrics` | active mode and knowledge version; latency, quality and planner counters |
+| `GET /data/freshness` | per data source: record count, data period, last load time (all refreshes are manual) |
 | `GET /health` | health check |
 
 ## Project structure
@@ -431,6 +432,7 @@ A guided walkthrough for a live demonstration is in [docs/08_DEMO.md](docs/08_DE
 | [06 Urban intelligence](docs/06_URBAN_INTELLIGENCE.md) | anchors, accessibility features, coverage |
 | [07 Deployment](docs/07_DEPLOYMENT.md) | Supabase, Render and Vercel checklist, smoke tests, rollback |
 | [08 Demo](docs/08_DEMO.md) | demonstration script |
+| [Query planner](docs/PLANNER.md) | optional LLM query planner (off by default), workplace landmarks, setup and test report |
 
 ## Author
 

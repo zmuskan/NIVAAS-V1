@@ -104,7 +104,7 @@ function LocalityView({ locality: l }: { locality: LocalityDetail }) {
 
             <Section
                 title="How the NIVAAS score is built"
-                note="The score is a fixed weighted sum of five locality scores derived from the listing sample. It is the platform term in the recommendation engine. Amenities and travel time are not part of it."
+                note={`The score is a fixed weighted sum of ${l.final_score_components.length} locality scores derived from the listing sample. It is the platform term in the recommendation engine. Amenities and travel time are not part of it.`}
             >
                 <ScoreTable locality={l} />
             </Section>
@@ -173,14 +173,29 @@ function ScoreTable({ locality: l }: { locality: LocalityDetail }) {
                     </tr>
                 </tfoot>
             </table>
-            {l.family_score_is_inventory_copy && (
-                <p className="mt-3 text-caption font-normal text-text-tertiary">
-                    The family score is currently a copy of the listing-inventory score, and the student score is 70%
-                    rent score and 30% inventory. Expanded, the NIVAAS score is 0.405 rent + 0.395 inventory + 0.20
-                    rental activity. Rental activity is also a count of listed properties, so 0.595 of the score
-                    reflects how many listings the sample holds for a locality, not its qualities as a place to live.
-                </p>
+            {l.family_score_is_inventory_copy && l.final_score_expansion && (
+                <ExpansionNote expansion={l.final_score_expansion} />
             )}
         </div>
+    );
+}
+
+/**
+ * The weights come from the backend (final_score_expansion), which folds the family and
+ * student scores into the rent, inventory and rental-activity scores they are built from.
+ */
+function ExpansionNote({ expansion }: { expansion: Record<string, number> }) {
+    const rent = expansion.rent_score ?? 0;
+    const inventory = expansion.inventory_score ?? 0;
+    const density = expansion.density_score ?? 0;
+    const fmt = (w: number) => w.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+    return (
+        <p className="mt-3 text-caption font-normal text-text-tertiary">
+            The family score is currently a copy of the listing-inventory score, and the student score is a mix of
+            the rent and inventory scores. Expanded, the NIVAAS score is {fmt(rent)} rent + {fmt(inventory)} inventory
+            + {fmt(density)} rental activity. Rental activity is also a count of listed properties, so{" "}
+            {fmt(inventory + density)} of the score reflects how many listings the sample holds for a locality, not
+            its qualities as a place to live.
+        </p>
     );
 }

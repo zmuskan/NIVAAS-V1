@@ -27,6 +27,8 @@ FINAL_SCORE_WEIGHTS = {  # generate_overall_scores.py
     "student_score": 0.15,
     "family_score": 0.15,
 }
+# generate_lifestyle_scores.py: student = 0.70 rent + 0.30 inventory; family = inventory.
+STUDENT_SCORE_WEIGHTS = {"rent_score": 0.70, "inventory_score": 0.30}
 
 LOW_SAMPLE_LISTINGS = 5  # same threshold the recommendation engine applies
 
@@ -141,9 +143,27 @@ class Evidence:
             display += " (straight-line)"
         return f"[{self.id}] {who}{self.label} = {display}{extra} | src: {self.source}{when}"
 
-    def public(self) -> dict[str, Any]:
+    def source_label(self) -> str:
+        """Plain-language provenance for the UI; internal table names stay server-side."""
+        if self.kind == "knowledge":
+            return "NIVAAS methodology notes"
+        if self.kind == "engine" or self.source.startswith("recommendation_engine"):
+            return "NIVAAS recommendation engine"
+        if self.kind == "derived":
+            return "Calculated from the cited figures"
+        if "OpenStreetMap" in self.source:
+            return "OpenStreetMap, mapped places"
+        if self.kind == "city_stat":
+            return "NIVAAS listing sample, all localities"
+        return "NIVAAS listing sample"
+
+    def public(self, with_label: bool = False) -> dict[str, Any]:
+        """The evidence item as data. ``with_label`` adds the display label for API
+        responses; the LLM prompt context leaves it out."""
         d = asdict(self)
         d.pop("relation", None)
+        if with_label:
+            d["source_label"] = self.source_label()
         if isinstance(d["value"], float):
             d["value"] = round(d["value"], 2)
         if self.kind == "knowledge":
@@ -352,6 +372,35 @@ def add_score_contributions(ev: EvidenceSet, profiles: list) -> None:
     add_family_score_note(ev, profiles[:2])
 
 
+# Stored locality scores behind each engine lifestyle profile (recommendation_service.lifestyle_fit).
+LIFESTYLE_FIELDS: dict[str, list[str]] = {
+    "family": ["family_score"],
+    "student": ["student_score"],
+    "couple": ["family_score", "density_score"],
+    "young professional": ["density_score", "inventory_score"],
+}
+
+
+def add_lifestyle_comparison(ev: EvidenceSet, profiles: list, lifestyle: str, fields: list[str]) -> None:
+    """Which locality is higher on each stored score behind a lifestyle (computed in code)."""
+    for f in fields:
+        vals = [(p.name, p.features.get(f)) for p in profiles if p.features.get(f) is not None]
+        if len(vals) < 2:
+            continue
+        group, label, _unit = FEATURE_META[f]
+        ordered = sorted(vals, key=lambda x: -x[1])
+        if ordered[0][1] == ordered[-1][1]:
+            text = f"{' and '.join(n for n, _ in ordered)} have the same {label} ({ordered[0][1]:.1f})"
+            relation = None
+        else:
+            text = f"{ordered[0][0]} has the highest {label}: " + ", ".join(f"{n} {v:.1f}" for n, v in ordered)
+            relation = (f"lifestyle:{f}", ordered[0][0], ordered[-1][0])
+        ev.add("derived", group, None, f"{f}_lifestyle_gap", f"{label} comparison ({lifestyle})",
+               ordered[0][1] - ordered[-1][1], text, f"computed from {f}", relation=relation)
+    if "family_score" in fields:
+        add_family_score_note(ev, profiles)
+
+
 def add_family_score_note(ev: EvidenceSet, profiles: list) -> None:
     """State that family_score duplicates inventory_score when the data shows it."""
     pairs = [(p.features.get("family_score"), p.features.get("inventory_score")) for p in profiles]
@@ -377,6 +426,50 @@ def add_city_context(ev: EvidenceSet, city: dict[str, Any], include_median: bool
     if include_median and city.get("median_locality_avg_rent"):
         ev.add("city_stat", "city", None, "median_locality_avg_rent", "median of locality average rents",
                city["median_locality_avg_rent"], fmt(city["median_locality_avg_rent"], "inr_month"), FEATURE_SOURCE, as_of)
+
+
+def add_city_rent(ev: EvidenceSet, s: dict[str, Any]) -> None:
+    """City-wide asking-rent statistics over every listing in the sample."""
+    if not s.get("listings"):
+        return
+    src, as_of = "core.listing (active listings, monthly asking rent)", _date(s.get("last_seen"))
+    n, locs = int(s["listings"]), int(s.get("localities") or 0)
+    ev.add("city_stat", "city_rent", None, "city_rent_sample", "listings in the sample", n,
+           f"{n:,} active listings across {locs:,} localities", src, as_of)
+    for field, label in (("median_rent", "median asking rent"), ("mean_rent", "average asking rent"),
+                         ("min_rent", "lowest asking rent"), ("max_rent", "highest asking rent")):
+        if s.get(field) is not None:
+            ev.add("city_stat", "city_rent", None, f"city_{field}", label, s[field], fmt(s[field], "inr_month"),
+                   src, as_of, topic="rent")
+
+
+def _day(iso: str | None) -> str | None:
+    if not iso:
+        return None
+    from datetime import datetime
+
+    d = datetime.fromisoformat(iso)
+    return f"{d.day} {d.strftime('%b %Y')}"
+
+
+def add_freshness(ev: EvidenceSet, rows: list[dict[str, Any]]) -> None:
+    """Load timestamps per data source (services/data_freshness.py), as citable evidence."""
+    for r in rows:
+        if r["source"] == "pipeline_runs" or r["status"] != "available":
+            continue
+        start, end, last = _day(r["period_start"]), _day(r["period_end"]), _day(r["last_refreshed_at"])
+        when = (f"collected {start}" if start == end else f"collected {start} to {end}") if start else None
+        if r["source"] == "rental_listings":
+            text = f"{r['record_count']:,} listings from a single scrape on {start}, loaded {last}"
+        elif r["source"] == "platform_scores":
+            text = f"{r['record_count']:,} locality scores, last calculated {last}"
+        elif r["source"] == "locality_features":
+            text = f"{r['record_count']:,} feature values, computed between {start} and {end}"
+        else:
+            text = f"{r['record_count']:,} records, " + (when or f"last loaded {last}")
+        ev.add("city_stat", "freshness", None, f"freshness:{r['source']}", r["label"], r["record_count"],
+               text, "load timestamps in the NIVAAS database", as_of=r["last_refreshed_at"],
+               note=f"refreshed {r['refresh_mode']}ly, not on a schedule")
 
 
 def add_unavailable(ev: EvidenceSet, attribute: str, localities: list[str] | None = None) -> None:
@@ -405,11 +498,13 @@ def add_knowledge(ev: EvidenceSet, hits) -> None:
 
 
 def add_engine_results(ev: EvidenceSet, items: list, inputs_display: str, limit: int,
-                       not_considered: list[str] | None = None, explain: int = 1) -> None:
-    """Engine order, the score breakdown of the first ``explain`` results, and what the engine ignores."""
+                       not_considered: list[str] | None = None, explain: int = 1, first_rank: int = 1) -> None:
+    """Engine order, the score breakdown of the first ``explain`` results, and what the engine ignores.
+
+    ``first_rank`` numbers a later page of the same order ("show me something else")."""
     ev.add("constraint", "engine", None, "engine_inputs", "recommendation engine inputs", None,
            inputs_display, ENGINE_SOURCE)
-    for rank, item in enumerate(items[:limit], start=1):
+    for rank, item in enumerate(items[:limit], start=first_rank):
         note = None
         if item.listing_count < LOW_SAMPLE_LISTINGS:
             note = f"small sample: {item.listing_count} listings"
@@ -427,13 +522,59 @@ def add_engine_results(ev: EvidenceSet, items: list, inputs_display: str, limit:
                None, "; ".join(not_considered), ENGINE_SOURCE)
 
 
-def add_engine_coverage(ev: EvidenceSet, coverage: dict[str, int], shown: int) -> None:
+def add_exclusions(ev: EvidenceSet, excluded: list[str]) -> None:
+    """Localities the user excluded; the engine's order of the rest is unchanged."""
+    if excluded:
+        ev.add("constraint", "engine", None, "engine_exclusions", "localities excluded by the user", len(excluded),
+               "left out at your request: " + ", ".join(safe_display(n) for n in excluded)
+               + "; the order of the others is unchanged", ENGINE_SOURCE)
+
+
+def add_unresolved(ev: EvidenceSet, unresolved: list[tuple[str, str]], work_groups: list[str],
+                   lifestyles: list[str]) -> None:
+    """Constraints the user stated that NIVAAS could not map: stated, never silently dropped."""
+    for kind, phrase in unresolved:
+        if kind == "work area":
+            display = (f"\"{safe_display(phrase.title())}\" is not a NIVAAS work-area group or a scored locality, so "
+                       f"the work-area bonus was not applied; the work-area groups are {', '.join(work_groups)}")
+        else:
+            display = (f"NIVAAS has no \"{safe_display(phrase)}\" profile, so it was not applied; the engine's "
+                       f"lifestyle profiles are {', '.join(lifestyles)}")
+        ev.add("constraint", "engine", None, f"unresolved:{kind}", f"{kind} not applied", phrase, display,
+               ENGINE_SOURCE)
+
+
+def add_bhk_counts(ev: EvidenceSet, bhk: int, names_ids: list[tuple[str, str]],
+                   counts: dict[str, dict[str, int]]) -> None:
+    """Listings of the requested BHK per locality, from the listing sample (evidence only)."""
+    for name, lid in names_ids:
+        c = counts.get(lid)
+        if not c or not c["listings"]:
+            ev.add("listing_stat", "availability", name, "bhk_listings", f"{bhk} BHK listings", None,
+                   f"{safe_display(name)} has no listings in the NIVAAS sample", LISTING_SOURCE)
+            continue
+        n, total, known = c["matching"], c["listings"], c["with_bhk"]
+        display = f"{n} of {total} listing{'' if total == 1 else 's'} {'is' if n == 1 else 'are'} {bhk} BHK"
+        if known < total:
+            display += f" ({total - known} listing{'' if total - known == 1 else 's'} give no BHK)"
+        note = None
+        if total < LOW_SAMPLE_LISTINGS:
+            note = f"small sample: {total} listing{'' if total == 1 else 's'}"
+        ev.add("listing_stat", "availability", name, "bhk_listings", f"{bhk} BHK listings", n, display,
+               LISTING_SOURCE, note=note)
+
+
+def add_engine_coverage(ev: EvidenceSet, coverage: dict[str, int], shown: int, start: int = 0) -> None:
     """How many localities the engine scored, how many are shown, and how many it skipped as low-sample."""
     total, skipped = coverage.get("candidates", 0), coverage.get("skipped_low_sample", 0)
     if not total and not skipped:
         return
     parts = [f"{total} {'locality fits' if total == 1 else 'localities fit'} these inputs"]
-    if total > shown:
+    if start and shown:
+        parts.append(f"showing matches {start + 1} to {start + shown}")
+    elif start:
+        parts.append(f"none left after the {start} already shown")
+    elif total > shown:
         parts.append(f"showing the top {shown}")
     if skipped:
         parts.append(f"{skipped} more {'has' if skipped == 1 else 'have'} an average rent in the budget but fewer "

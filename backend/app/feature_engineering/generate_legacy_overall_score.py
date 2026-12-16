@@ -45,6 +45,9 @@ def generate_legacy_overall_score() -> int:
 
 
 if __name__ == "__main__":
+    from backend.app.write_guard import require_local_database
+
+    require_local_database(script=__file__)
     init_pool()
     try:
         print(f"overall_score written for {generate_legacy_overall_score()} localities")

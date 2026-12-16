@@ -96,6 +96,19 @@ WHERE p.locality_id = ANY(%s::uuid[])
 GROUP BY p.locality_id
 """
 
+# Listings of one BHK configuration per locality. ``with_bhk`` separates "no
+# listing has that BHK" from "the listings do not say".
+_BHK_COUNTS_SQL = """
+SELECT p.locality_id::text                          AS locality_id,
+       COUNT(*)                                     AS listings,
+       COUNT(p.bhk)                                 AS with_bhk,
+       COUNT(*) FILTER (WHERE p.bhk = %(bhk)s)      AS matching
+FROM core.listing li
+JOIN core.property p ON p.property_id = li.property_id
+WHERE p.locality_id = ANY(%(ids)s::uuid[])
+GROUP BY p.locality_id
+"""
+
 _CITY_STATS_SQL = """
 WITH rent AS (
     SELECT f.locality_id, f.feature_value AS avg_rent
@@ -115,6 +128,21 @@ SELECT
     (SELECT MAX(computed_at) FROM feature_store.locality_feature)  AS features_computed_at
 FROM rent r
 JOIN listings l ON l.locality_id = r.locality_id
+"""
+
+# City-wide asking rents, straight from the listings (not from locality averages).
+_CITY_RENT_SQL = """
+SELECT count(*)                                              AS listings,
+       min(rent_amount)                                      AS min_rent,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY rent_amount) AS median_rent,
+       avg(rent_amount)                                      AS mean_rent,
+       max(rent_amount)                                      AS max_rent,
+       count(DISTINCT p.locality_id)                         AS localities,
+       min(l.created_at)                                     AS first_seen,
+       max(l.created_at)                                     AS last_seen
+FROM core.listing l
+JOIN core.property p ON p.property_id = l.property_id
+WHERE l.listing_status = 'active' AND l.rent_amount > 0
 """
 
 # {direction} is replaced only with a literal from RANKABLE_FEATURES / "ASC"/"DESC".
@@ -168,6 +196,12 @@ class RagRepository:
             )
         return out
 
+    def city_rent_summary(self) -> dict[str, Any]:
+        """Asking rents over every active listing in the sample (one row, fixed SQL)."""
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(_CITY_RENT_SQL).fetchone() or {}
+        return {k: (_float(v) if k not in ("first_seen", "last_seen") else v) for k, v in row.items()}
+
     def listing_stats(self, locality_ids: list[str]) -> dict[str, dict[str, Any]]:
         if not locality_ids:
             return {}
@@ -178,6 +212,15 @@ class RagRepository:
                                         for k, v in r.items()}
                 for r in cur.fetchall()
             }
+
+    def bhk_counts(self, locality_ids: list[str], bhk: int) -> dict[str, dict[str, int]]:
+        """{locality_id: {listings, with_bhk, matching}}; localities without listings are absent."""
+        if not locality_ids or not 1 <= int(bhk) <= 10:
+            return {}
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(_BHK_COUNTS_SQL, {"ids": locality_ids, "bhk": int(bhk)})
+            return {r["locality_id"]: {k: int(r[k]) for k in ("listings", "with_bhk", "matching")}
+                    for r in cur.fetchall()}
 
     def city_stats(self) -> dict[str, Any]:
         with self._conn.cursor(row_factory=dict_row) as cur:

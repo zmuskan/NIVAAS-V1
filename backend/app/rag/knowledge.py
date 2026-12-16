@@ -21,6 +21,7 @@ retrieval on labelled queries, so the choice is backed by numbers.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
@@ -54,6 +55,20 @@ class Chunk:
     doc: str
     title: str
     text: str
+    source: str = ""        # e.g. "backend/app/rag/knowledge/scoring.md" (provenance)
+
+    @property
+    def content_hash(self) -> str:
+        """Changes whenever the section text changes (used to version the corpus)."""
+        return hashlib.sha256(f"{self.title}\n{self.text}".encode("utf-8")).hexdigest()[:12]
+
+
+def corpus_version(chunks: list[Chunk]) -> str:
+    """One hash over every chunk id and content hash: changes when any section changes."""
+    h = hashlib.sha256()
+    for c in sorted(chunks, key=lambda c: c.chunk_id):
+        h.update(f"{c.chunk_id}:{c.content_hash};".encode("utf-8"))
+    return h.hexdigest()[:12]
 
 
 @dataclass
@@ -71,16 +86,19 @@ def load_chunks(directory: Path = KNOWLEDGE_DIR) -> list[Chunk]:
     chunks: list[Chunk] = []
     for path in sorted(directory.glob("*.md")):
         doc = path.stem
+        source = f"backend/app/rag/knowledge/{path.name}"
         current_title, buf = None, []
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.startswith("## "):
                 if current_title:
-                    chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip()))
+                    chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip(),
+                                         source))
                 current_title, buf = line[3:].strip(), []
             elif current_title:
                 buf.append(line)
         if current_title:
-            chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip()))
+            chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip(),
+                                         source))
     return chunks
 
 
@@ -133,6 +151,9 @@ class KnowledgeBase:
         # Title is repeated so heading terms carry extra weight.
         self._bm25 = BM25([tokenize(f"{c.title} {c.title} {c.text}") for c in self.chunks])
         self._embedder = embedder
+        # Dense vectors live in memory for this process and corpus version only: a changed
+        # document gives a new version and, after a restart, freshly computed vectors.
+        self.version = corpus_version(self.chunks)
         self._chunk_vectors: list[list[float]] | None = None
         self._lock = threading.Lock()
 

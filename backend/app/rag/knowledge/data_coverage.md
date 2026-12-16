@@ -19,7 +19,10 @@ NIVAAS has no data on crime or safety, cleanliness, water supply reliability, wa
 Many localities have only a handful of listings, and an average rent from one or two listings is not reliable. NivBot reports the listing count next to rent figures. City-wide superlatives ("cheapest locality") only consider localities with at least 5 listings, the same reliability threshold the recommendation engine uses.
 
 ## Freshness
-Rent figures come from a single scraped snapshot of listings, and the feature store is recomputed only when the feature-engineering scripts are run. Each answer carries the computed_at timestamp of the features it uses, so stale data is visible.
+Rent figures come from a single scraped snapshot of listings, and the feature store is recomputed only when the feature-engineering scripts are run. Nothing is refreshed on a schedule. When asked how fresh the data is, NivBot reads the load timestamps of each source from the database (GET /data/freshness serves the same report), and each answer carries the computed_at timestamp of the features it uses, so stale data is visible.
+
+## Known limitations and caveats
+Rents come from one listing snapshot, so they show asking rents at that time, not current market rents. Many localities have only a few listings. Accessibility is measured as straight-line distance from one reference point per locality, not travel time, and only for localities with a verified location. Commute is approximated by four work-area groups, with no travel-time model. Bedroom count (BHK) is shown as listing evidence only and never changes the ranking. Inside a budget, the budget fit term adds the same points to every candidate, so the budget decides which localities are considered, not their order. There is no data on safety, cleanliness, water, walkability, traffic, pollution or flooding.
 
 ## Overall score
 The feature store also contains overall_score, shown on the Explore page: 0.40 x family score + 0.40 x inventory score + 0.20 x density score (the formula of an earlier generator, verified against every stored value). NivBot uses final_score, the recommendation engine's composite, for all rankings and explanations.

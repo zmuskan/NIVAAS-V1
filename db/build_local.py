@@ -111,6 +111,10 @@ def main() -> int:
     parser.add_argument("--snapshot", type=Path, help="write a content snapshot to this file at the end")
     args = parser.parse_args()
 
+    sys.path.insert(0, str(ROOT))
+    from backend.app.write_guard import require_local_database
+
+    require_local_database(script="db/build_local.py")  # before any step writes
     steps = CORE_STEPS + (accessibility_steps(args.offline) if args.accessibility else [])
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     ingested = None

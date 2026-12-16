@@ -45,7 +45,7 @@ function buildRows(list: LocalityDetail[]): Row[] {
             label: "Listings",
             cells: list.map((l) => ({
                 text: count(l.listing_count),
-                note: l.reliable_sample ? undefined : "fewer than 5 listings: small sample",
+                note: l.reliable_sample ? undefined : `fewer than ${l.min_reliable_listings} listings: small sample`,
             })),
         },
     ];
@@ -203,7 +203,7 @@ function AddLocality({ current, onAdd }: { current: string[]; onAdd: (name: stri
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        const match = all.data?.find((l) => l.locality.toLowerCase() === value.trim().toLowerCase());
+        const match = all.data?.items.find((l) => l.locality.toLowerCase() === value.trim().toLowerCase());
         if (!match) {
             setError("Pick a locality from the list.");
             return;
@@ -230,7 +230,7 @@ function AddLocality({ current, onAdd }: { current: string[]; onAdd: (name: stri
                     className="field"
                 />
                 <datalist id="compare-localities">
-                    {all.data?.map((l) => <option key={l.locality} value={l.locality} />)}
+                    {all.data?.items.map((l) => <option key={l.locality} value={l.locality} />)}
                 </datalist>
             </label>
             <button type="submit" disabled={full} className="btn-secondary">

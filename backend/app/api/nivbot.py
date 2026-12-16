@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from backend.app.config import settings
 from backend.app.rag.knowledge import get_knowledge_base
+from backend.app.rag.planner import get_planner
 from backend.app.rag.llm import MODES, resolve_provider
 from backend.app.rag.nlu import Turn
 from backend.app.rag.pipeline import ChatInput, RetrievalUnavailable, get_pipeline
@@ -64,6 +65,7 @@ async def chat(payload: NivBotRequest, request: Request) -> NivBotResponse:
     data = asdict(out)
     data.pop("llm_draft", None)
     data.pop("draft_validation", None)
+    data.pop("planner", None)  # trace/evaluation only; not part of the API contract
     data["state"] = asdict(out.state)
     return NivBotResponse(**data)
 
@@ -78,6 +80,9 @@ def metrics():
     return {
         "window_requests": len(traces),
         "provider": resolve_provider(settings),
+        # Query planner: mode, own daily cap, circuit state and the provider's
+        # last rate-limit headers (no key, no question text).
+        "planner": planner.status() if (planner := get_planner(settings)) else {"mode": "off"},
         **summarise_traces(traces),
     }
 
@@ -92,6 +97,7 @@ def status():
         "model": settings.GEMINI_MODEL if provider == "gemini" else settings.OLLAMA_MODEL if provider == "ollama" else None,
         "knowledge_retriever": settings.RAG_KNOWLEDGE_RETRIEVER,
         "knowledge_chunks": len(get_knowledge_base().chunks),
+        "knowledge_version": get_knowledge_base().version,
         "context_format": settings.RAG_CONTEXT_FORMAT,
         "rate_limit_per_minute": settings.NIVBOT_RATE_LIMIT_PER_MINUTE,
     }

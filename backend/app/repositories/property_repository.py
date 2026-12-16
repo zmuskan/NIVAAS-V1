@@ -117,9 +117,9 @@ class PropertyRepository:
 
         query = self.BASE_QUERY + """
         WHERE
-            (%s IS NULL OR li.rent_amount >= %s)
-        AND (%s IS NULL OR li.rent_amount <= %s)
-        AND (%s IS NULL OR p.bhk = %s)
+            (%s::numeric IS NULL OR li.rent_amount >= %s::numeric)
+        AND (%s::numeric IS NULL OR li.rent_amount <= %s::numeric)
+        AND (%s::smallint IS NULL OR p.bhk = %s::smallint)
 
         ORDER BY li.rent_amount
         """
@@ -149,7 +149,7 @@ class PropertyRepository:
         query = self.BASE_QUERY + """
         WHERE
             li.rent_amount <= %s
-            AND (%s IS NULL OR p.bhk = %s)
+            AND (%s::smallint IS NULL OR p.bhk = %s::smallint)
 
         ORDER BY
             li.rent_amount ASC,
