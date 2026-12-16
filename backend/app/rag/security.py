@@ -104,21 +104,32 @@ def safe_display(value: str, max_chars: int = 80) -> str:
 # Data minimisation comes first: the planner gets only the current question and public
 # locality names, never earlier budgets, workplaces or lifestyles. These patterns then mask
 # obvious identifiers in that question. They are pattern-based, not a general PII
-# detector: free-text names other than "my name is X" and street addresses are not found.
-# Locality names, workplaces and rent amounts are kept, because the question needs them.
+# detector: free-text names other than "my name is X" are not found, and of a street
+# address only an explicit house, flat, door or plot number is ("flat no 402", "#12,").
+# Street words are kept on purpose: "1St Cross", "7Th Cross" and "17Th Main Road" are
+# locality names in the data. Locality names, workplaces and rent amounts are kept, because
+# the question needs them.
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 _PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 _URL = re.compile(r"\bhttps?://\S+|\bwww\.\S+", re.I)
 _AADHAAR = re.compile(r"(?<![\d,.])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![\d,.])")  # 12 digits; no rent has 12
 _PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")  # PAN format; case-sensitive so "under2500k" is kept
+# "flat no 402", "house no. 12-B", "door number 7", "h.no 12/3", "#12, 3rd Cross": a number
+# with an explicit dwelling cue. A bare "flat 25000" (a budget) and "#1 locality" are kept.
+_HOUSE_NO = re.compile(
+    r"\b(?:(?:flat|house|door|plot|apartment|apt|villa|room|site)\s*(?:no\.?|num(?:ber)?\.?|#)|h\.?\s?no\.?"
+    r"|d\.?\s?no\.?)\s*:?\s*\d+[a-z]?(?:\s*[/-]\s*(?:\d+[a-z]?|[a-z]))?\b"
+    r"|#\s*\d+[a-z]?(?:\s*/\s*\d+[a-z]?)?(?=\s*,)", re.I)
 _SELF_NAME = re.compile(r"\b(my name is|my name's|call me)\s+(?!(?:on|at|back|now|later|anytime|whenever)\b)"
                         r"[A-Za-z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*)?", re.I)
 
 
 def redact_pii(text: str) -> str:
-    """Mask emails, links, phone numbers, Aadhaar/PAN-shaped ids and a self-introduced name."""
+    """Mask emails, links, phone numbers, Aadhaar/PAN-shaped ids, house numbers and a
+    self-introduced name."""
     text = _EMAIL.sub("[email]", text or "")
     text = _URL.sub("[link]", text)
+    text = _HOUSE_NO.sub("[address]", text)
     text = _AADHAAR.sub("[id]", text)
     text = _PAN.sub("[id]", text)
     text = _PHONE.sub("[phone]", text)

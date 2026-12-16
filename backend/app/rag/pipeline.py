@@ -123,6 +123,9 @@ def _engine_inputs_display(min_b: float, max_b: float, lifestyle: str, priority:
             f"work area: {work_text}")
 
 
+RECOMMENDATION_ENGINE_CHUNK = "scoring#recommendation-engine-personalised-ranking"
+RECOMMENDATION_PROCESS_REASON = "how-recommendations-are-made question"  # nlu.QueryParser.classify
+
 # Knowledge sections that define the two scores (F5: "is the match score the same as the NIVAAS score?").
 SCORE_DIFFERENCE_CHUNKS = ("scoring#final-score-platform-composite", "scoring#recommendation-engine-personalised-ranking")
 
@@ -493,7 +496,8 @@ class NivBotPipeline:
                     sp["hits"] = len(hits)
             else:
                 hits = []
-            hits = self._direct_knowledge(pq) + hits
+            direct = self._direct_knowledge(pq)
+            hits = direct + [h for h in hits if h.chunk.chunk_id not in {d.chunk.chunk_id for d in direct}]
             outer["parallel"] = parallel
 
         # ---------------- context assembly -------------------------------
@@ -617,6 +621,9 @@ class NivBotPipeline:
             ["data_coverage#freshness"] if self._asks_freshness(pq) else [])
         if not ids and pq.intent == "methodology" and pq.reliability and not pq.localities:
             ids = ["data_coverage#sample-size-and-reliability"]
+        if not ids and pq.intent == "methodology" and pq.intent_reason == RECOMMENDATION_PROCESS_REASON:
+            # "what goes into a recommendation?": the section that defines the engine, plus BM25's top 2
+            ids = [RECOMMENDATION_ENGINE_CHUNK]
         if not ids:
             return []
         from backend.app.rag.knowledge import KnowledgeHit

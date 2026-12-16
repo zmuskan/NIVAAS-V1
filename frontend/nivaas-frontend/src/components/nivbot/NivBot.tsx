@@ -177,6 +177,7 @@ export function NivBot({
                                         <Sources citations={m.citations} />
                                         <AnswerStatus
                                             grounded={m.grounded}
+                                            citations={m.citations}
                                             unavailable={m.unavailable}
                                             fallbackReason={m.fallbackReason}
                                         />
@@ -249,20 +250,39 @@ export function NivBot({
     );
 }
 
-/** Answer status from the backend: never a confidence figure, only what the server checked. */
+/**
+ * Answer status from the backend: never a confidence figure, only what the server checked.
+ * "Checked" needs both the server's validation (every figure and citation matched the evidence:
+ * `grounded`) and at least one cited source, or, when a topic is not covered, at least one cited
+ * data value. An answer with nothing to check (a greeting, an out-of-scope reply, "no data on
+ * deposits") passes validation trivially and gets no label.
+ */
 function AnswerStatus({
     grounded,
+    citations,
     unavailable,
     fallbackReason,
 }: {
     grounded: boolean;
+    citations: NivBotEvidence[];
     unavailable: string[];
     fallbackReason: string | null;
 }) {
     const note = fallbackNote(fallbackReason);
-    if (grounded && !note && unavailable.length === 0) return null;
+    // A "no data on X" answer cites only the gap and the coverage note: nothing to check.
+    const sources = citations.filter((c) => c.kind !== "unavailable");
+    const data = sources.filter((c) => c.kind !== "knowledge");
+    const checked = grounded && (unavailable.length === 0 ? sources.length > 0 : data.length > 0);
+    if (!checked && grounded && !note && unavailable.length === 0) return null;
     return (
         <div className="mt-2 space-y-1 text-caption font-normal">
+            {checked && (
+                <p role="note" className="text-text-tertiary">
+                    <span aria-hidden="true">✓ </span>
+                    Checked: every figure in this answer matches the cited NIVAAS data
+                    {unavailable.length > 0 ? " (partly covered, see below)" : ""}.
+                </p>
+            )}
             {!grounded && (
                 <p role="note" className="rounded border border-brass-500/50 px-2 py-1 text-brass-500">
                     Not verified: parts of this answer could not be matched to NIVAAS data. Check the figures before

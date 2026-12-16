@@ -179,7 +179,25 @@ _METHOD_PROCESS_RE = re.compile(
     r"|\b(?:logic|reasoning|method) (?:behind|for|of) (?:your |the |my )?(?:suggestions|recommendations|results|"
     r"ranking|matches|order)\b"
     r"|\bhow (?:does|do|would|will) (?:my |the |your )?(?:\w+ ){0,2}(?:change|affect|influence|shift) "
-    r"(?:my |the |your )?(?:results|ranking|recommendations|matches|order)\b")
+    r"(?:my |the |your )?(?:results|ranking|recommendations|matches|match|match score|order)\b"
+    # 2026-12-16, fitted on eval/datasets/methodology_v1.jsonl (dev split only):
+    # "tell me what goes into a recommendation", "what determines whether an area is recommended?",
+    # "what decides the order of the suggested areas?"
+    r"|\bwhat (?:goes|go|went) into\b.*\b(?:recommend\w*|suggestions?|rankings?|scores?|match\w*|results)\b"
+    r"|\bwhat (?:determines|decides|drives|controls|makes)\b.*\b(?:recommend\w*|suggested|suggestions?|"
+    r"rank\w*|order|scores?|match\w*)\b"
+    # "how do recommendations work here?"
+    r"|\bhow (?:do|does|are|is) (?:your |the |nivaas |these |my )?(?:recommendations?|rankings?|suggestions|"
+    r"matches|scores?|scoring)\b (?:\w+ )?(?:work|works|made|done|generated|calculated|decided|built|"
+    r"put together|worked out)\b"
+    # "what role does my office location play?"
+    r"|\bwhat (?:role|part|difference) (?:does|do) (?:my |the |your )?(?:\w+ ){1,3}(?:play|make)\b"
+    # "is my budget used in the ranking?", "are metro stations part of the score?",
+    # "does the commute matter in your recommendations?", "does my lifestyle choice change the results?"
+    r"|\b(?:is|are|does|do) (?:my |the |your |a )?(?:budget|lifestyle|priority|priorities|commute|office|"
+    r"work ?area|workplace|metro|metro stations?|amenities|accessibility|rent|inventory|density|listings?|bhk|"
+    r"furnishing)(?: \w+){0,2} (?:part of|used|included|counted|factored|considered|matter|matters|affect|"
+    r"change|influence|count|play)\b.*\b(?:scores?|scoring|rank\w*|results|recommend\w*|match\w*|order)\b")
 # "How fresh is the rental data?", "when were the scores last updated?": answered from the
 # database's own load timestamps (services/data_freshness.py), never from a static document.
 _FRESHNESS_RE = re.compile(

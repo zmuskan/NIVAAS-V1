@@ -63,6 +63,12 @@ def test_sanitize_handles_unicode_tricks_and_repetition():
     ("my aadhaar is 2345 6789 0123", "my aadhaar is [id]"),
     ("PAN ABCDE1234F", "PAN [id]"),
     ("Hi, my name is Ravi Kumar and I work in Whitefield", "Hi, my name is [name] and I work in Whitefield"),
+    # house numbers with an explicit dwelling cue (2026-12-16)
+    ("I live at flat no 402, Prestige Towers, Whitefield", "I live at [address], Prestige Towers, Whitefield"),
+    ("house no. 12-B near BTM", "[address] near BTM"),
+    ("H.No 12/3, 7th cross", "[address], 7th cross"),
+    ("#12, 3rd Cross, Indiranagar", "[address], 3rd Cross, Indiranagar"),
+    ("plot no: 45 Sarjapur Road", "[address] Sarjapur Road"),
 ])
 def test_redact_masks_obvious_identifiers(raw, masked):
     assert redact_pii(raw) == masked
@@ -73,6 +79,11 @@ def test_redact_masks_obvious_identifiers(raw, masked):
     "2 BHK in Hsr Layout near Manyata Tech Park for a family",
     "Koramangala 5th block vs Indiranagar 100 feet road under 35k",
     "under2500k in Btm Layout",
+    # street words and numbers that are locality names or budgets, not addresses
+    "2bhk near 17Th Main Road or 1St Cross or 7Th Cross under 30k",
+    "need a flat 25000 budget in Btm 2Nd Stage",
+    "which is the #1 locality for a family",
+    "Electronic City Phase 1 or Jp Nagar 7th Phase, house under 20000",
 ])
 def test_redact_keeps_what_the_question_needs(text):
     assert redact_pii(text) == text

@@ -45,8 +45,37 @@ _STOP = {
 }
 
 
+# Light suffix stemming, so "scoring", "scored" and "scores" meet "score" and
+# "recommendations" meets "recommend". Used only as a fallback index (KnowledgeBase.search_bm25):
+# when no section shares an exact word with the question, as for "what is the scoring method?".
+# Ranking every query on stems was measured on eval/datasets/knowledge_queries*.jsonl and was
+# not better overall (top 2: +1 query on each set; top 1: -1 and -2), so exact words still rank.
+_SUFFIXES = ("ations", "ation", "ings", "ing", "ies", "ers", "ed", "er", "es", "s")
+
+
+def stem(token: str) -> str:
+    if len(token) <= 4 or token.isdigit():
+        return token
+    for suffix in _SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            token = token[: -len(suffix)] + ("y" if suffix == "ies" else "")
+            break
+    return token[:-1] if token.endswith("e") and len(token) > 4 else token
+
+
+# "worked out" means "calculated"; stemmed, it would match the work-area sections instead.
+_IDIOMS = ((re.compile(r"\bwork(?:ed|s|ing)? (?:it |this |that )?out\b"), "calculated"),)
+
+
 def tokenize(text: str) -> list[str]:
-    return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP]
+    text = text.lower()
+    for pattern, replacement in _IDIOMS:
+        text = pattern.sub(replacement, text)
+    return [t for t in _TOKEN.findall(text) if t not in _STOP]
+
+
+def tokenize_stemmed(text: str) -> list[str]:
+    return [stem(t) for t in tokenize(text)]
 
 
 @dataclass(frozen=True)
@@ -150,6 +179,7 @@ class KnowledgeBase:
         self.chunks = chunks if chunks is not None else load_chunks()
         # Title is repeated so heading terms carry extra weight.
         self._bm25 = BM25([tokenize(f"{c.title} {c.title} {c.text}") for c in self.chunks])
+        self._bm25_stemmed = BM25([tokenize_stemmed(f"{c.title} {c.title} {c.text}") for c in self.chunks])
         self._embedder = embedder
         # Dense vectors live in memory for this process and corpus version only: a changed
         # document gives a new version and, after a restart, freshly computed vectors.
@@ -162,6 +192,8 @@ class KnowledgeBase:
 
     def search_bm25(self, query: str, k: int = 3) -> list[KnowledgeHit]:
         scores = self._bm25.scores(tokenize(query))
+        if not any(scores):  # no exact word in common: retry on stems ("scoring" -> "score")
+            scores = self._bm25_stemmed.scores(tokenize_stemmed(query))
         order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
         return [KnowledgeHit(self.chunks[i], scores[i], "bm25") for i in order[:k] if scores[i] > 0]
 
@@ -201,7 +233,10 @@ class KnowledgeBase:
         if method == "hybrid" and self._embedder is not None:
             return self.search_hybrid(query, k)
         if method == "dense" and self._embedder is not None:
-            return self.search_dense(query, k)
+            try:
+                return self.search_dense(query, k)
+            except (httpx.HTTPError, KeyError, ValueError):
+                logger.warning("Dense retrieval unavailable; falling back to BM25")
         return self.search_bm25(query, k)
 
 

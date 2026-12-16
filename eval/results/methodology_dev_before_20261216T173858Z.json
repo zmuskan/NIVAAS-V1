@@ -1,0 +1,326 @@
+{
+ "summary": {
+  "split": "dev",
+  "label": "before",
+  "cases": 30,
+  "methodology_cases": 20,
+  "route_correct": 8,
+  "retrieval_correct": 4,
+  "negative_cases": 10,
+  "false_positive_routes": 0
+ },
+ "rows": [
+  {
+   "id": "md01",
+   "split": "dev",
+   "q": "Is my budget used in the ranking, and how?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md02",
+   "split": "dev",
+   "q": "Tell me what goes into a recommendation.",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md03",
+   "split": "dev",
+   "q": "What determines whether an area is recommended?",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md04",
+   "split": "dev",
+   "q": "What is the scoring method?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [],
+   "route_ok": true,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md05",
+   "split": "dev",
+   "q": "How do recommendations work here?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md06",
+   "split": "dev",
+   "q": "Which factors are used to rank neighbourhoods for me?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms",
+    "data_coverage#accessibility-feature-definitions"
+   ],
+   "route_ok": true,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md07",
+   "split": "dev",
+   "q": "Does my lifestyle choice change the results?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md08",
+   "split": "dev",
+   "q": "What role does my office location play?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md09",
+   "split": "dev",
+   "q": "How are the localities scored?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "data_coverage#sample-size-and-reliability",
+    "data_coverage#known-limitations-and-caveats"
+   ],
+   "route_ok": true,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md10",
+   "split": "dev",
+   "q": "What is the formula for the NIVAAS score?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "features#density-score-rental-activity",
+    "scoring#final-score-platform-composite"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "md11",
+   "split": "dev",
+   "q": "Is the budget part of the score?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md12",
+   "split": "dev",
+   "q": "What decides the order of the suggested areas?",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md13",
+   "split": "dev",
+   "q": "How is the rent score worked out?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "features#rent-score-affordability",
+    "scoring#final-score-platform-composite"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "md14",
+   "split": "dev",
+   "q": "Explain the scoring system.",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#why-one-locality-ranks-above-another"
+   ],
+   "route_ok": true,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md15",
+   "split": "dev",
+   "q": "Does the commute matter in your recommendations?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md16",
+   "split": "dev",
+   "q": "What criteria do you use to recommend a locality?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "features#student-score",
+    "scoring#recommendation-engine-personalised-ranking"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "md17",
+   "split": "dev",
+   "q": "Are metro stations part of the score?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md18",
+   "split": "dev",
+   "q": "How does priority affect the match?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md19",
+   "split": "dev",
+   "q": "What makes a locality get recommended?",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "md20",
+   "split": "dev",
+   "q": "How do you compute the match score?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#recommendation-engine-personalised-ranking",
+    "scoring#final-score-platform-composite"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mn01",
+   "split": "dev",
+   "q": "Recommend an area under 20k for a student",
+   "expect": "other",
+   "intent": "recommendation",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn02",
+   "split": "dev",
+   "q": "What is the average rent in Indiranagar?",
+   "expect": "other",
+   "intent": "locality_overview",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn03",
+   "split": "dev",
+   "q": "Why is Whitefield ranked above Marathahalli?",
+   "expect": "other",
+   "intent": "ranking_explanation",
+   "chunks": [
+    "scoring#final-score-platform-composite"
+   ],
+   "false_positive": false
+  },
+  {
+   "id": "mn04",
+   "split": "dev",
+   "q": "What is the score of Koramangala?",
+   "expect": "other",
+   "intent": "locality_overview",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn05",
+   "split": "dev",
+   "q": "Which areas are good for families near Hebbal?",
+   "expect": "other",
+   "intent": "recommendation",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn06",
+   "split": "dev",
+   "q": "Compare HSR Layout and BTM Layout",
+   "expect": "other",
+   "intent": "comparison",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn07",
+   "split": "dev",
+   "q": "Is Jayanagar well connected by metro?",
+   "expect": "other",
+   "intent": "locality_overview",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn08",
+   "split": "dev",
+   "q": "Show me the cheapest localities",
+   "expect": "other",
+   "intent": "ranking",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn09",
+   "split": "dev",
+   "q": "What determines the rent in Whitefield?",
+   "expect": "other",
+   "intent": "locality_overview",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "mn10",
+   "split": "dev",
+   "q": "Suggest a place with a budget of 30000 near Electronic City",
+   "expect": "other",
+   "intent": "recommendation",
+   "chunks": [],
+   "false_positive": false
+  }
+ ]
+}

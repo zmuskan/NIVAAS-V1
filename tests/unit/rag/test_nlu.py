@@ -371,3 +371,34 @@ def test_rent_filter_follow_up_includes_small_samples(parser):
 
 def test_recommendation_with_a_budget_is_not_a_rent_filter(parser):
     assert parser.parse("Recommend localities for a student under 15000").intent == "recommendation"
+
+
+# ---- methodology routing, 2026-12-16 (dev split of eval/datasets/methodology_v1.jsonl) ----
+@pytest.mark.parametrize("text", [
+    "Is my budget used in the ranking, and how?",
+    "Tell me what goes into a recommendation.",
+    "What determines whether an area is recommended?",
+    "How do recommendations work here?",
+    "Does my lifestyle choice change the results?",
+    "What role does my office location play?",
+    "Is the budget part of the score?",
+    "What decides the order of the suggested areas?",
+    "Does the commute matter in your recommendations?",
+    "Are metro stations part of the score?",
+    "How does priority affect the match?",
+    "What makes a locality get recommended?",
+])
+def test_methodology_phrasings_route_to_methodology(parser, text):
+    assert parser.parse(text).intent == "methodology", text
+
+
+@pytest.mark.parametrize("text", [
+    "Recommend an area under 20k for a student",
+    "Suggest a place with a budget of 30000 near Electronic City",
+    "What determines the rent in Whitefield?",
+    "Why is Whitefield ranked above Koramangala?",
+    "Compare HSR Layout and BTM Layout",
+    "What decides the order for areas under 25k for a family?",  # own constraints: a search
+])
+def test_non_methodology_questions_do_not_route_to_methodology(parser, text):
+    assert parser.parse(text).intent != "methodology", text

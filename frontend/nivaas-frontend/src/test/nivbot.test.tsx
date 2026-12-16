@@ -75,6 +75,52 @@ describe("NivBot", () => {
         expect(document.body.textContent).not.toMatch(/\d+% (confiden|sure)/i);
     });
 
+    it("labels a validated answer with cited sources as checked", async () => {
+        mockFetch({ "/nivbot/chat": () => chat() });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("rent in Alpha");
+        expect(await screen.findByText(/Checked: every figure in this answer matches the cited NIVAAS data/)).toBeTruthy();
+    });
+
+    it("never labels an answer checked without cited sources or without validation", async () => {
+        mockFetch({ "/nivbot/chat": () => chat({ citations: [] }) });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("hello");
+        await screen.findByText(/average asking rent/);
+        expect(screen.queryByText(/Checked:/)).toBeNull();
+        cleanup();
+        mockFetch({ "/nivbot/chat": () => chat({ grounded: false }) });
+        render(<NivBot contextKey="t2" />);
+        openAndAsk("rent in Alpha");
+        await screen.findByText(/Not verified/);
+        expect(screen.queryByText(/Checked:/)).toBeNull();
+    });
+
+    it("does not label a no-data answer as checked", async () => {
+        const gap = {
+            id: "E3",
+            kind: "unavailable",
+            group: "rent",
+            locality: "Alpha",
+            field: "deposit",
+            label: "security deposit",
+            value: null,
+            display: "not available",
+            source: "data coverage audit",
+            source_label: "NIVAAS data coverage",
+            as_of: null,
+            note: null,
+        };
+        mockFetch({
+            "/nivbot/chat": () =>
+                chat({ answer: "I don't have deposit data for Alpha [E3].", citations: [gap], unavailable: ["security deposit"] }),
+        });
+        render(<NivBot contextKey="t" />);
+        openAndAsk("deposit in Alpha?");
+        expect(await screen.findByText("Not covered by NIVAAS data: security deposit.")).toBeTruthy();
+        expect(screen.queryByText(/Checked:/)).toBeNull();
+    });
+
     it("warns when the backend marks an answer as not grounded", async () => {
         mockFetch({ "/nivbot/chat": () => chat({ grounded: false }) });
         render(<NivBot contextKey="t" />);

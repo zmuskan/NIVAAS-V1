@@ -1,3 +1,4 @@
+import pytest
 import time
 
 from backend.app.rag.knowledge import KnowledgeBase, load_chunks
@@ -16,6 +17,33 @@ def test_knowledge_corpus_loads_and_bm25_finds_formula():
     assert top.chunk.chunk_id.startswith("data_coverage#accessibility-data")
     top = kb.search("walkability data coverage not available", k=1)[0]
     assert top.chunk.chunk_id == "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+
+
+def test_bm25_falls_back_to_stems_only_when_no_exact_word_matches():
+    from backend.app.rag.knowledge import stem, tokenize
+
+    assert {stem(w) for w in ("score", "scores", "scoring", "scored")} == {"scor"}
+    assert stem("recommendations") == stem("recommended") == "recommend"
+    assert "calculated" in tokenize("how is the rent score worked out")  # not the work-area sections
+    kb = KnowledgeBase()
+    # no section contains "scoring" or "method" verbatim: the stem index answers
+    hits = kb.search("What is the scoring method?", k=2)
+    assert hits and hits[0].chunk.chunk_id == "scoring#final-score-platform-composite"
+
+
+@pytest.mark.parametrize("method", ["dense", "hybrid"])
+def test_optional_dense_retrieval_falls_back_to_bm25_without_ollama(method):
+    from backend.app.rag.knowledge import OllamaEmbedder
+
+    kb = KnowledgeBase(embedder=OllamaEmbedder("http://127.0.0.1:9", "nomic-embed-text", timeout=0.5))
+    hits = kb.search("how is the final score calculated", k=2, method=method)
+    assert hits and all(h.method == "bm25" for h in hits)
+
+
+def test_bm25_is_the_default_retriever():
+    from backend.app.config import Settings
+
+    assert Settings().RAG_KNOWLEDGE_RETRIEVER == "bm25"
 
 
 def test_knowledge_documents_density_is_not_crowding():

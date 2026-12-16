@@ -32,5 +32,5 @@ Because density_score measures rental activity, "quiet" here means fewer listed 
 
 ## Commute bonus
 Source: recommendation_service.py, WORK_CLUSTERS.
-If the user's work area is Whitefield, Electronic City, Koramangala or Hebbal, localities in that cluster get +35 before clamping. Examples: the Koramangala cluster contains Koramangala, Hsr Layout and Btm Layout. The Whitefield cluster contains Whitefield, Kadugodi, Mahadevapura, Krishnarajapura, Brookefield and others.
+If the user's work area (where their office or workplace is) is Whitefield, Electronic City, Koramangala or Hebbal, localities in that cluster get +35 before clamping. Examples: the Koramangala cluster contains Koramangala, Hsr Layout and Btm Layout. The Whitefield cluster contains Whitefield, Kadugodi, Mahadevapura, Krishnarajapura, Brookefield and others.
 There is no travel-time or distance model. Commute is approximated only by these clusters.

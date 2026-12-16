@@ -1,0 +1,48 @@
+{"id": "md01", "split": "dev", "q": "Is my budget used in the ranking, and how?", "route": "methodology", "relevant": ["scoring#budget-fit"]}
+{"id": "md02", "split": "dev", "q": "Tell me what goes into a recommendation.", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md03", "split": "dev", "q": "What determines whether an area is recommended?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md04", "split": "dev", "q": "What is the scoring method?", "route": "methodology", "relevant": ["scoring#final-score-platform-composite", "scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md05", "split": "dev", "q": "How do recommendations work here?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md06", "split": "dev", "q": "Which factors are used to rank neighbourhoods for me?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md07", "split": "dev", "q": "Does my lifestyle choice change the results?", "route": "methodology", "relevant": ["scoring#lifestyle-and-priority-mapping"]}
+{"id": "md08", "split": "dev", "q": "What role does my office location play?", "route": "methodology", "relevant": ["scoring#commute-bonus"]}
+{"id": "md09", "split": "dev", "q": "How are the localities scored?", "route": "methodology", "relevant": ["scoring#final-score-platform-composite"]}
+{"id": "md10", "split": "dev", "q": "What is the formula for the NIVAAS score?", "route": "methodology", "relevant": ["scoring#final-score-platform-composite"]}
+{"id": "md11", "split": "dev", "q": "Is the budget part of the score?", "route": "methodology", "relevant": ["scoring#budget-fit"]}
+{"id": "md12", "split": "dev", "q": "What decides the order of the suggested areas?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md13", "split": "dev", "q": "How is the rent score worked out?", "route": "methodology", "relevant": ["features#rent-score-affordability"]}
+{"id": "md14", "split": "dev", "q": "Explain the scoring system.", "route": "methodology", "relevant": ["scoring#final-score-platform-composite", "scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md15", "split": "dev", "q": "Does the commute matter in your recommendations?", "route": "methodology", "relevant": ["scoring#commute-bonus"]}
+{"id": "md16", "split": "dev", "q": "What criteria do you use to recommend a locality?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md17", "split": "dev", "q": "Are metro stations part of the score?", "route": "methodology", "relevant": ["scoring#final-score-platform-composite", "data_coverage#accessibility-feature-definitions"]}
+{"id": "md18", "split": "dev", "q": "How does priority affect the match?", "route": "methodology", "relevant": ["scoring#lifestyle-and-priority-mapping"]}
+{"id": "md19", "split": "dev", "q": "What makes a locality get recommended?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "md20", "split": "dev", "q": "How do you compute the match score?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "mn01", "split": "dev", "q": "Recommend an area under 20k for a student", "route": "other"}
+{"id": "mn02", "split": "dev", "q": "What is the average rent in Indiranagar?", "route": "other"}
+{"id": "mn03", "split": "dev", "q": "Why is Whitefield ranked above Marathahalli?", "route": "other"}
+{"id": "mn04", "split": "dev", "q": "What is the score of Koramangala?", "route": "other"}
+{"id": "mn05", "split": "dev", "q": "Which areas are good for families near Hebbal?", "route": "other"}
+{"id": "mn06", "split": "dev", "q": "Compare HSR Layout and BTM Layout", "route": "other"}
+{"id": "mn07", "split": "dev", "q": "Is Jayanagar well connected by metro?", "route": "other"}
+{"id": "mn08", "split": "dev", "q": "Show me the cheapest localities", "route": "other"}
+{"id": "mn09", "split": "dev", "q": "What determines the rent in Whitefield?", "route": "other"}
+{"id": "mn10", "split": "dev", "q": "Suggest a place with a budget of 30000 near Electronic City", "route": "other"}
+{"id": "mt01", "split": "test", "q": "Could you tell me how the recommendations are put together?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "mt02", "split": "test", "q": "What goes into the NIVAAS score?", "route": "methodology", "relevant": ["scoring#final-score-platform-composite"]}
+{"id": "mt03", "split": "test", "q": "Does my budget affect which areas rank first?", "route": "methodology", "relevant": ["scoring#budget-fit"]}
+{"id": "mt04", "split": "test", "q": "What is the method behind the ranking?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking", "scoring#final-score-platform-composite"]}
+{"id": "mt05", "split": "test", "q": "How much does the work area bonus add?", "route": "methodology", "relevant": ["scoring#commute-bonus"]}
+{"id": "mt06", "split": "test", "q": "What determines a locality's score?", "route": "methodology", "relevant": ["scoring#final-score-platform-composite"]}
+{"id": "mt07", "split": "test", "q": "Explain how you choose which neighbourhoods to suggest.", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "mt08", "split": "test", "q": "Is the student score based on rent?", "route": "methodology", "relevant": ["features#student-score"]}
+{"id": "mt09", "split": "test", "q": "What is the weighting of the match score components?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "mt10", "split": "test", "q": "How does the family lifestyle option change the ranking?", "route": "methodology", "relevant": ["scoring#lifestyle-and-priority-mapping"]}
+{"id": "mt11", "split": "test", "q": "Which inputs feed the recommendation?", "route": "methodology", "relevant": ["scoring#recommendation-engine-personalised-ranking"]}
+{"id": "mt12", "split": "test", "q": "Is budget used for ranking or only for filtering?", "route": "methodology", "relevant": ["scoring#budget-fit"]}
+{"id": "nt01", "split": "test", "q": "Find me a 2BHK area under 25k for a couple", "route": "other"}
+{"id": "nt02", "split": "test", "q": "How many listings does Bellandur have?", "route": "other"}
+{"id": "nt03", "split": "test", "q": "Why did Koramangala get a higher score than Jayanagar?", "route": "other"}
+{"id": "nt04", "split": "test", "q": "What are the hospitals like in Malleshwaram?", "route": "other"}
+{"id": "nt05", "split": "test", "q": "Which locality has the most listings?", "route": "other"}
+{"id": "nt06", "split": "test", "q": "Recommend quiet areas for a family with a budget of 40000", "route": "other"}
