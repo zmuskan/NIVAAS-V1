@@ -242,8 +242,10 @@ to `false` and key on the connection address until the proxy chain is known.
 Production runs `e872a6c` (`main`). The branch adds three commits on top of it plus the final-completion commits;
 none needs a database change (see §2.2).
 
-1. Review and merge the branch into `main` only when a deploy is approved; with Render auto-deploy off and the
-   Vercel Git integration disconnected, merging alone deploys nothing.
+1. Merge into `main` only when a deploy is approved. **The Vercel Git integration is connected** (see §6.2), so a
+   push to `main` will most likely start a Vercel Production deploy of the frontend. Either disconnect it or pause
+   production deploys in Vercel before merging, or merge only once the backend below is live. Render auto-deploy
+   was reported off on 2026-12-15; check it in the Render dashboard before merging.
 2. Backend first: deploy the new `main` commit on Render manually, check `/health`, `/nivbot/status`
    (`provider: none`, planner `off`) and the smoke tests in §5. The frontend validates every API response
    against its contract, and its compatibility with the old backend was not tested, so the backend goes first.
@@ -255,11 +257,17 @@ none needs a database change (see §2.2).
 Checked on 2026-12-16 from the repository and GitHub (read-only): there are no GitHub Actions workflows and no
 repository webhooks; Vercel's GitHub app has created Production deployments only for `main` commits (the last on
 2026-12-14, for `e872a6c`) and one Preview deployment, for a `develop` push in August; Render reports nothing to
-GitHub and there is no `render.yaml`, so no Render Blueprint preview environments. On 2026-12-15 Render auto-deploy
-was switched off and the Vercel Git integration disconnected. A push of a branch other than `main` therefore cannot
-deploy production. If the Vercel integration is ever reconnected, such a push can create a Vercel Preview (frontend
-only, its own URL); it never changes the production site or any database. No deploy runs a migration: the API's
-start command only opens a connection pool, and the API contains no write SQL.
+GitHub and there is no `render.yaml`, so no Render Blueprint preview environments. Render auto-deploy was reported
+switched off on 2026-12-15, and Render deploys only its configured branch (`main`).
+
+Pushing `feature/nivbot-planner-release-hardening` on 2026-12-16 showed that **the Vercel Git integration is still
+connected**: Vercel created a *Preview* deployment for the pushed commit (`01f3fce`). That build failed within a
+second, so nothing was published, and no Production deployment was created (the latest is still `e872a6c`,
+2026-12-14). So a push of a branch other than `main` creates at most a Vercel Preview (frontend only, its own URL),
+which never changes the production site or any database; a push to `main` should be expected to deploy the
+frontend to production. The Preview failure's cause is only visible in Vercel (`vercel inspect <deployment> --logs`);
+it was not investigated. No deploy runs a migration:
+the API's start command only opens a connection pool, and the API contains no write SQL.
 
 ## 7. Known operational limits
 
