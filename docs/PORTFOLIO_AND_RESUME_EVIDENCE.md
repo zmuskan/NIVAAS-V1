@@ -118,7 +118,7 @@ semantic caching. (A Gemini client exists in `llm.py` but has never been run: th
 
 | suite | result |
 |---|---|
-| Backend `pytest` | **672 passed** (603 before this release stage) |
+| Backend `pytest` | **714 passed, 1 skipped** (pandas-only loader test; 672 at checkpoint `6f61a1d`) |
 | Frontend `vitest` | **44 passed** |
 | TypeScript `tsc -b`, ESLint | clean |
 | Production build | succeeds; bundle scanned for the key, provider URL and planner settings |
@@ -135,9 +135,9 @@ semantic caching. (A Gemini client exists in `llm.py` but has never been run: th
 | Planner latency, holdout assist | mean 579 ms, p95 1,119 ms | about 1,250 prompt + 240 completion tokens per call |
 | Provider failures in holdout assist | one 429; the 6 later gated turns fell back deterministically | no failed answers |
 | Knowledge retrieval, 66 dev queries | MRR@5: BM25 0.727, dense 0.830, hybrid 0.766 | BM25 kept as default; see `docs/05_RAG_ARCHITECTURE.md` |
-| Methodology routing, 12 unseen phrasings | 6/12 deterministic | written after the fixes and not used for tuning; the 6 misses are gated to the planner, but the real model's result is unmeasured |
+| Methodology routing, 12 phrasings written before the 2026-12-16 routing fix | 4/12 before, 10/12 after (deterministic) | not used for tuning; a separate 16-phrasing set the fix was fitted to went 3/16 to 15/16. Routing is not retrieval: BM25 put the most relevant section in the top 2 for about 15 of 22 routed questions |
 
-Real provider requests in total: 76 (all during the 2026-12-15/16 evaluation). None in the final hardening stage.
+Real provider requests in total: 78 (76 during the 2026-12-15/16 evaluation; 2 in the final review, one shadow and one assist, both schema-valid).
 
 ## 5. Resume bullets
 
@@ -153,7 +153,7 @@ Real provider requests in total: 76 (all during the 2026-12-15/16 evaluation). N
   deterministic fallback on every failure; it raised a frozen 148-turn hold-out from 119 to 123 turns
   without changing any engine ranking.
 * Built evaluation and safety tooling: frozen development and hold-out sets, a 66-query retrieval benchmark
-  (BM25 vs dense vs hybrid), 672 backend tests covering prompt injection, PII redaction, provider 429s and
+  (BM25 vs dense vs hybrid), 714 backend tests covering prompt injection, PII redaction, provider 429s and
   timeouts, methodology-to-code drift, and guards that stop destructive data scripts from running against a
   remote database.
 

@@ -64,6 +64,8 @@ UNSUPPORTED_ATTRIBUTES: dict[str, tuple[str, ...]] = {
     "air quality and pollution": ("pollution", "polluted", "aqi", "air quality"),
     "flooding": ("flood", "flooding", "waterlogging"),
     "nightlife": ("nightlife", "pubs", "bars"),
+    # The listing source (data/raw/rentals) has no deposit or maintenance column.
+    "security deposit": ("deposit", "deposits", "security deposit", "advance amount"),
 }
 
 LIFESTYLES: dict[str, tuple[str, ...]] = {
@@ -156,14 +158,28 @@ CITYWIDE = re.compile(
     r"in the city|across the city|any locality|a locality|which locality|what locality)\b"
 )
 _HELP_RE = re.compile(r"\b(what can you do|help me|how do i use|what do you know|what data|who are you)\b|^help$")
+# Text is normalised before matching, so "what's" arrives as "what s" and "how's" as "how s".
 _METHOD_RE = re.compile(
-    r"\b(how (is|are|do you|does|do)|what does|what is|what are|what goes into|what makes up|explain)\b.*"
-    r"\b(score|scores|calculated|computed|ranked|rank|ranking|density|inventory|methodology|weights?|formula|"
-    r"bonus|threshold|cut ?off|minimum (?:number of )?(?:listings|score)|"
-    r"points|budget fit|match score|(?:part|parts|component|components|piece) of (?:the |my |a )?match|(?:overall|nivaas|final) (?:\w+ )?(?:number|rating|score))\b"
+    r"\b(how (is|are|do you|does|do|s)|what (?:exactly |really )?(?:does|is|are|s|goes into|feeds into|makes up)|"
+    r"explain|walk me through|break down|breakdown|describe|tell me how|show me how)\b.*"
+    r"\b(score|scores|scored|scoring|calculated|computed|ranked|rank|ranking|density|inventory|methodology|"
+    r"weights?|weighting|weighted|formula|bonus|threshold|cut ?off|minimum (?:number of )?(?:listings|score)|"
+    r"sample size|points|budget fit|match score|match (?:percentage|percent)|"
+    r"(?:part|parts|component|components|piece) of (?:the |my |a )?match|(?:overall|nivaas|final) (?:\w+ )?(?:number|rating|score))\b"
 )
 _METHOD_RE = re.compile(_METHOD_RE.pattern + r"|\bhow many listings\b.*\b(?:need|needs|needed|required|before|"
                         r"qualify|count|rank|ranked)\b")
+# How recommendations are made, without a score word: "what factors decide which areas you
+# recommend?", "on what basis...?", "how does my office change the results?". Only used when
+# the question names no locality and states no constraint of its own, so "how do you pick an
+# area under 20k for a student?" stays a recommendation.
+_METHOD_PROCESS_RE = re.compile(
+    r"\b(?:what|which) (?:factors|criteria|inputs|signals)\b|\bon what basis\b"
+    r"|\bhow do you (?:decide|choose|pick|order|sort|select)\b"
+    r"|\b(?:logic|reasoning|method) (?:behind|for|of) (?:your |the |my )?(?:suggestions|recommendations|results|"
+    r"ranking|matches|order)\b"
+    r"|\bhow (?:does|do|would|will) (?:my |the |your )?(?:\w+ ){0,2}(?:change|affect|influence|shift) "
+    r"(?:my |the |your )?(?:results|ranking|recommendations|matches|order)\b")
 # "How fresh is the rental data?", "when were the scores last updated?": answered from the
 # database's own load timestamps (services/data_freshness.py), never from a static document.
 _FRESHNESS_RE = re.compile(
@@ -519,7 +535,10 @@ class QueryParser:
         for words, members in ATTRIBUTE_GROUPS.values():
             if _matches_any(norm, words):
                 pq.attributes += [m for m in members if m not in pq.attributes]
-        pq.unsupported = [a for a, words in UNSUPPORTED_ATTRIBUTES.items() if _matches_any(norm, words)]
+        # "walk me through the score" asks for an explanation, not about walkability;
+        # a "security deposit" is not a safety question.
+        topics = re.sub(r"\bwalk (?:me|us|you) through\b", " ", norm).replace("security deposit", "deposit")
+        pq.unsupported = [a for a, words in UNSUPPORTED_ATTRIBUTES.items() if _matches_any(topics, words)]
         if not pq.unsupported and not pq.attributes and found.scored:
             # "Is there good scuba diving in Koramangala?": a topic NIVAAS has no data for is
             # said to be unavailable instead of being answered with a general profile.
@@ -723,6 +742,9 @@ class QueryParser:
             return set_intent("city_rent", "city-wide rent statistic")
         if _METHOD_RE.search(t) and not re.search(r"\bwhy\b", t) and len(pq.localities) == 0:
             return set_intent("methodology", "how-is-it-computed question")
+        if (_METHOD_PROCESS_RE.search(t) and not re.search(r"\bwhy\b", t) and len(pq.localities) == 0
+                and not self._own_constraints(pq)):
+            return set_intent("methodology", "how-recommendations-are-made question")
         if _PROVENANCE_RE.search(t) and not pq.localities:
             return set_intent("methodology", "data provenance question")
         if pq.freshness and not pq.localities and not self._own_constraints(pq):
@@ -770,6 +792,8 @@ class QueryParser:
         if _LOCALITY_DATA_RE.search(t) and (pq.localities or PRONOUNS.search(t)):
             return False  # "what data do you have for this locality?" needs the locality
         if _HELP_RE.search(t) or _METHOD_RE.search(t) or _PROVENANCE_RE.search(t) or pq.freshness or pq.city_rent:
+            return True
+        if _METHOD_PROCESS_RE.search(t) and not self._own_constraints(pq):
             return True
         if _COVERAGE_RE.search(t) and not PRONOUNS.search(t):
             return True
@@ -859,7 +883,7 @@ class QueryParser:
         # "How is the rent score calculated?" names an attribute too, but
         # starts a methodology question and must not continue the ranking.
         asks_method = bool(_HELP_RE.search(t) or _METHOD_RE.search(t) or _PROVENANCE_RE.search(t)
-                           or pq.freshness)
+                           or _METHOD_PROCESS_RE.search(t) or pq.freshness)
         ranking_followup = bool(state and state.intent == "ranking" and elliptical and not pronoun
                                 and not asks_method and not self._adds_constraints(pq))
         compare_refs = [r for r in (self.gazetteer.resolve_name(n) for n in (compare_names or [])[:5]) if r]

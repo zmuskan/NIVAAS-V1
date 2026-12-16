@@ -112,8 +112,12 @@ DATABASE_URL='<owner url>' python db/migrate.py --status          # expect 6 app
 
 ```bash
 DATABASE_URL='<owner url>' python db/migrate.py --dry-run
-DATABASE_URL='<owner url>' python db/migrate.py
+NIVAAS_ALLOW_REMOTE_WRITES=1 DATABASE_URL='<owner url>' python db/migrate.py
 ```
+
+Every script that writes to the database (`db/migrate.py` when applying, `db/build_local.py`, the feature
+generators, every ELT pipeline and loader) refuses a non-local host unless `NIVAAS_ALLOW_REMOTE_WRITES=1` is set
+for that one command (`backend/app/write_guard.py`). `--status` and `--dry-run` only read and need no override.
 
 Migrations are idempotent and each runs in its own transaction; an applied migration whose file has changed stops
 the run.

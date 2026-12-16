@@ -89,6 +89,13 @@ CLAIM_TOPICS: dict[str, str] = {
     "nightlife": r"\bnightlife\b|\bpubs\b|\bbars\b",
 }
 _CLAIM_TOPIC_RES = {t: re.compile(p, re.IGNORECASE) for t, p in CLAIM_TOPICS.items()}
+# Topics with OpenStreetMap accessibility features (rag/access.py); every other claim topic
+# above is one NIVAAS has no data for.
+MEASURED_TOPICS = frozenset({"metro", "bus", "healthcare", "education", "restaurants", "parks", "grocery", "gyms"})
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
 
 # Quantities must be written in digits so they can be checked against evidence.
 _WORD_QUANTITY = re.compile(
@@ -427,11 +434,24 @@ def validate_answer(answer: str, ev: EvidenceSet, question: str = "",
     covered = covered_topics(ev)
     # Topics backed by evidence the answer actually cites somewhere.
     cited_topics = {e.topic for e in (ev.get(c) for c in res.citations) if e is not None and e.topic}
+    # The composer opens a quoted note with its section title ("Title (chunk_id)" -> "Title: ").
+    notes = [f"{e.label.rsplit(' (', 1)[0]}: {e.display}" for e in ev.items if e.kind == "knowledge"]
     for sentence in split_sentences(answer):
+        # Methodology notes describe how topics are defined or that data is missing; they hold no
+        # locality values. When no locality is named, a sentence quoting a retrieved note verbatim
+        # is supported for any topic, and a sentence that only cites a note is supported for the
+        # measured topics that note mentions.
+        bare = _squash(_CITATION.sub("", sentence))
+        about_no_locality = gazetteer is not None and not gazetteer.find(sentence, fuzzy=False).scored
+        quotes_note = about_no_locality and len(bare) > 20 and any(bare in _squash(n) for n in notes)
+        cited_notes = " ".join(e.display for e in (ev.get(c) for c in _CITATION.findall(sentence))
+                               if e is not None and e.kind == "knowledge") if about_no_locality else ""
         for topic, regex in _CLAIM_TOPIC_RES.items():
             if not regex.search(sentence) or _ACK.search(sentence):
                 continue
             if topic in covered and _CITATION.search(sentence):
+                continue
+            if quotes_note or (topic in MEASURED_TOPICS and regex.search(cited_notes)):
                 continue
             # A lead-in to a cited list ("... better metro access are:") is
             # supported by the list items that follow it.

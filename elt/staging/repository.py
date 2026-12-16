@@ -6,12 +6,14 @@ from typing import Any
 from psycopg import connect
 from psycopg.rows import dict_row
 
+from backend.app.write_guard import require_local_database
 from elt.common.config import settings
 from .transformer import StagingListing
 
 
 class StagingRepository:
     def __init__(self):
+        require_local_database(settings.database_url, script="elt.staging")
         self.conn = connect(settings.database_url)
 
     def fetch_raw_listings(self) -> list[dict[str, Any]]:

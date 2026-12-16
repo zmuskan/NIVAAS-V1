@@ -81,7 +81,13 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     migrations = discover()
-    with psycopg.connect(database_url()) as conn:
+    url = database_url()
+    if not (args.status or args.dry_run):
+        sys.path.insert(0, str(ROOT))
+        from backend.app.write_guard import require_local_database
+
+        require_local_database(url, script="db/migrate.py")  # --status and --dry-run only read
+    with psycopg.connect(url) as conn:
         if args.status or args.dry_run:
             exists = conn.execute("SELECT to_regclass('metadata.schema_migration')").fetchone()[0]
             applied = dict(conn.execute(

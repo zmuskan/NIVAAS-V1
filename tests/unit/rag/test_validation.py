@@ -194,3 +194,32 @@ def test_engine_order_check_handles_names_inside_longer_names():
     bad = validate_answer("#1 Whitefield [E3]\n#2 Mahadevapura [E1]\n#3 Whitefield Hope Farm Junction [E2]", ev,
                           gazetteer=GAZ)
     assert "engine ranking order changed" in bad.issues
+
+
+def _note_evidence():
+    ev = EvidenceSet()
+    ev.add("knowledge", "methodology", None, "data_coverage#defs",
+           "Accessibility feature definitions (data_coverage#defs)", None,
+           "metro_stations_1km (metro); bus_stops_500m; parks_1km (parks); gyms_1km.", "knowledge/data_coverage.md")
+    ev.add("knowledge", "methodology", None, "data_coverage#gaps", "Safety and walkability (data_coverage#gaps)",
+           None, "Counts of parks or bus stops are not a measure of walkability or greenery.",
+           "knowledge/data_coverage.md")
+    return ev
+
+
+def test_quoting_a_methodology_note_is_not_a_topic_claim():
+    ans = ("Accessibility feature definitions: metro_stations_1km (metro); bus_stops_500m; parks_1km (parks); "
+           "gyms_1km. Counts of parks or bus stops are not a measure of walkability or greenery. [K2]")
+    res = validate_answer(ans, _note_evidence(), gazetteer=GAZ)
+    assert res.passed, res.issues
+
+
+def test_a_note_does_not_ground_claims_about_a_locality_or_unmeasured_topics():
+    # names a locality: a methodology note holds no value for Koramangala
+    named = validate_answer("Koramangala has good metro and park access [K1].", _note_evidence(), gazetteer=GAZ)
+    assert "metro" in named.unsupported_topics and "parks" in named.unsupported_topics
+    # cites the note but is not a quote of it: unmeasured topics are still unsupported
+    loose = validate_answer("The city is walkable and well served by buses [K2].", _note_evidence(), gazetteer=GAZ)
+    assert "walkability" in loose.unsupported_topics
+    # without a gazetteer, no exemption is made
+    assert not validate_answer("Metro access is defined by metro_stations_1km [K1].", _note_evidence()).passed

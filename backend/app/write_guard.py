@@ -1,9 +1,13 @@
-"""Refuse destructive build and feature scripts on a non-local database.
+"""Refuse database-writing scripts on a non-local database.
 
-db/build_local.py and the feature generators delete and rewrite tables. They are
-meant for the local development database. Pointing DATABASE_URL at a hosted
-database (for example production on Supabase) stops them before any write,
-unless NIVAAS_ALLOW_REMOTE_WRITES=1 is set on purpose for that one run.
+Every script that inserts, updates, deletes or truncates data is meant for the local
+development database: db/build_local.py, db/migrate.py (when applying), the feature
+generators and analytics/data-quality loaders in backend/app, every ELT pipeline
+(through elt.common.database.get_connection, the staging and rental repositories)
+and elt/loaders. Pointing DATABASE_URL at a hosted database (for example production
+on Supabase) stops them before any connection is opened, unless
+NIVAAS_ALLOW_REMOTE_WRITES=1 is set on purpose for that one run. Read-only tools
+(migrate --status/--dry-run, elt.quality, the API) are not affected.
 The URL itself is never printed: it contains the password.
 """
 
@@ -32,5 +36,5 @@ def require_local_database(url: str | None = None, script: str = "this script") 
         url = settings.DATABASE_URL
     if is_local(url or "") or os.environ.get(OVERRIDE) == "1":
         return
-    raise SystemExit(f"{script} rewrites tables and DATABASE_URL points at a non-local database host. "
+    raise SystemExit(f"{script} writes to the database and DATABASE_URL points at a non-local host. "
                      f"Nothing was changed. Set {OVERRIDE}=1 for this run only if that is intended.")

@@ -82,7 +82,7 @@ Code lives in `backend/app/rag/`:
 | `nlu.py` | Rule-based intent classification, entity and constraint extraction (budget, BHK, lifestyle, priority, workplace), follow-up resolution, query rewriting |
 | `gazetteer.py` | Locality name resolution (exact, canonical mapping, aliases such as "HSR", "Indiranagar", "ecity", conservative fuzzy matching), with a TTL cache |
 | `repository.py` | Whitelisted, parameterised SQL templates: batched profiles, listing statistics, city statistics, attribute rankings |
-| `knowledge.py` + `knowledge/*.md` | 22-chunk methodology knowledge base written from the code (formulas, weights, coverage gaps); BM25 by default, with optional dense or hybrid retrieval |
+| `knowledge.py` + `knowledge/*.md` | 23-chunk methodology knowledge base written from the code (formulas, weights, coverage gaps); BM25 by default, with optional dense or hybrid retrieval |
 | `evidence.py` | Evidence model with stable ids. Comparisons, gaps, budget fit and score contributions are computed in Python, never by the LLM |
 | `prompts.py` | System prompts (text and structured JSON), the response schema, `render_structured`, compact context rendering and `PROMPT_VERSION` |
 | `llm.py` | `GeminiClient`, `OllamaClient` (plain REST over `httpx`), JSON-schema constrained output, timeouts, typed errors |

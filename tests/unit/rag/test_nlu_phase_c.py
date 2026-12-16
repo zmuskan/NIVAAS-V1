@@ -444,3 +444,46 @@ def test_a_topic_without_data_is_named_not_replaced_by_a_profile(parser, text, t
                                   "Is there a metro near Hsr Layout?", "Are there 2bhk flats in Btm Layout?"])
 def test_supported_or_housing_topics_are_not_marked_unsupported(parser, text):
     assert parser.parse(text).unsupported == []
+
+
+# Methodology routing, development set written 2026-12-16 (not from holdout_v2). The rules were
+# fitted to these phrasings; a second set written before the fix was measured separately (10/12).
+@pytest.mark.parametrize("text", [
+    "Walk me through how the match percentage is worked out",
+    "What factors decide which localities you recommend?",
+    "Tell me how the NIVAAS rating gets put together",
+    "How do you decide the order of the recommendations?",
+    "Break down the weights behind the overall score",
+    "What's the formula for the locality score?",
+    "Describe the criteria used to rank areas",
+    "How does my office location change the results?",
+    "What exactly feeds into the density number?",
+    "Can you explain the logic behind your suggestions?",
+    "What is the minimum sample size for a locality to get scored?",
+    "On what basis are localities scored?",
+])
+def test_paraphrased_methodology_questions_route_to_methodology(parser, text):
+    assert parser.parse(text).intent == "methodology"
+
+
+@pytest.mark.parametrize("text, intent", [
+    ("What's the score of Koramangala?", "locality_overview"),
+    ("Recommend areas under 25k for a student", "recommendation"),
+    ("How do you pick an area under 20k for a student?", "recommendation"),
+    ("Why is Hsr Layout ranked above Btm Layout?", "ranking_explanation"),
+    ("What is the density of Whitefield?", "locality_overview"),
+])
+def test_methodology_wording_does_not_capture_other_questions(parser, text, intent):
+    assert parser.parse(text).intent == intent
+
+
+def test_walk_me_through_is_not_a_walkability_question(parser):
+    assert "walkability" not in parser.parse("Walk me through the budget fit").unsupported
+    assert "walkability" in parser.parse("Is Hsr Layout walkable?").unsupported
+
+
+@pytest.mark.parametrize("text", ["What is the typical deposit in Hsr Layout?",
+                                  "How much security deposit do landlords ask in Koramangala?"])
+def test_deposit_is_named_as_missing_data_not_a_safety_question(parser, text):
+    # data/raw/rentals has no deposit column: NivBot must say so instead of answering about rent.
+    assert parser.parse(text).unsupported == ["security deposit"]

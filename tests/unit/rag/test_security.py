@@ -115,3 +115,44 @@ def test_request_schema_bounds_every_client_field():
         NivBotRequest(question="q", state={"bhk": 99})
     with pytest.raises(ValidationError):
         NivBotRequest(question="q", compare_names=["x" * 101])
+
+
+def test_call_me_on_a_number_is_not_a_name():
+    assert redact_pii("call me on 9876543210 for a flat") == "call me on [phone] for a flat"
+    assert redact_pii("call me Ravi") == "call me [name]"
+
+
+def test_identifiers_are_masked_in_text_derived_from_the_question():
+    from backend.app.rag.security import redact_pii_terms
+
+    question = "Suggest areas near priya.s@corp.com under 20k, or ring +91 98765 43210"
+    derived = "recommendation; budget=0-20000; not_applied=work area:priya s corp com 91 98765 43210"
+    out = redact_pii_terms(derived, question)
+    assert "priya" not in out and "corp" not in out and "98765" not in out and "43210" not in out
+    assert "budget=0-20000" in out and "recommendation" in out
+    assert redact_pii_terms("recommendation; budget=0-20000", "areas under 20k") == "recommendation; budget=0-20000"
+
+
+def test_outbound_answer_prompt_carries_no_identifier_from_the_question():
+    from backend.app.rag.evidence import EvidenceSet
+    from backend.app.rag.nlu import ParsedQuery
+    from backend.app.rag.prompts import build_user_prompt
+
+    pq = ParsedQuery(text="Suggest areas near priya@corp.com under 20k", normalized="")
+    pq.rewritten = "recommendation; not_applied=work area:priya corp com"
+    prompt = build_user_prompt(pq, EvidenceSet())
+    assert "priya" not in prompt and "corp" not in prompt
+
+
+def test_identifier_words_echoed_in_evidence_are_masked_in_the_prompt():
+    from backend.app.rag.evidence import EvidenceSet
+    from backend.app.rag.nlu import ParsedQuery
+    from backend.app.rag.prompts import build_user_prompt
+
+    ev = EvidenceSet()
+    ev.add("constraint", "engine", None, "unresolved:work area", "not applied", None,
+           '"Priya Corp Com" is not a NIVAAS work-area group', "nlu")
+    pq = ParsedQuery(text="Suggest areas near priya@corp.com under 20k", normalized="")
+    pq.rewritten = "recommendation"
+    prompt = build_user_prompt(pq, ev)
+    assert "priya" not in prompt.lower() and "corp" not in prompt.lower() and "[E1]" in prompt

@@ -111,7 +111,8 @@ _PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 _URL = re.compile(r"\bhttps?://\S+|\bwww\.\S+", re.I)
 _AADHAAR = re.compile(r"(?<![\d,.])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![\d,.])")  # 12 digits; no rent has 12
 _PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")  # PAN format; case-sensitive so "under2500k" is kept
-_SELF_NAME = re.compile(r"\b(my name is|my name's|call me)\s+[A-Za-z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*)?", re.I)
+_SELF_NAME = re.compile(r"\b(my name is|my name's|call me)\s+(?!(?:on|at|back|now|later|anytime|whenever)\b)"
+                        r"[A-Za-z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*)?", re.I)
 
 
 def redact_pii(text: str) -> str:
@@ -122,6 +123,22 @@ def redact_pii(text: str) -> str:
     text = _PAN.sub("[id]", text)
     text = _PHONE.sub("[phone]", text)
     return _SELF_NAME.sub(lambda m: f"{m.group(1)} [name]", text)
+
+
+def redact_pii_terms(text: str, source: str) -> str:
+    """Mask, in text derived from ``source`` (for example the parser's normalised reading of
+    the question), every word that came from an identifier in ``source``. Normalisation
+    removes the "@" and "+" that the patterns above rely on, so "priya@corp.com" would
+    otherwise reach a prompt as "priya corp com"."""
+    words = set()
+    for pattern in (_EMAIL, _URL, _AADHAAR, _PAN, _PHONE):
+        for m in pattern.finditer(source or ""):
+            words.update(w for w in re.findall(r"[a-z0-9]+", m.group(0).lower()) if len(w) >= 3)
+    words -= {"http", "https", "www"}
+    if not words:
+        return text
+    return re.sub(r"\b(?:%s)\b" % "|".join(map(re.escape, sorted(words, key=len, reverse=True))),
+                  "[redacted]", text, flags=re.I)
 
 
 class SlidingWindowRateLimiter:

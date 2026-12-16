@@ -244,7 +244,7 @@ def to_markdown(r: dict, matrix_file: str) -> str:
 def main() -> None:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     OUT.mkdir(parents=True, exist_ok=True)
-    with get_connection(Settings.from_env()) as conn:
+    with get_connection(Settings.from_env(), write=False) as conn:  # read-only report
         report = collect(conn)
         header, rows = coverage_matrix(conn)
     matrix = OUT / f"coverage_matrix_{stamp}.csv"

@@ -1,5 +1,6 @@
 from psycopg import connect
 
+from backend.app.write_guard import require_local_database
 from elt.common.config import settings
 from .models import RawRentalListing
 
@@ -7,6 +8,7 @@ from .models import RawRentalListing
 class RentalRepository:
 
     def __init__(self):
+        require_local_database(settings.database_url, script="elt.sources.rentals")
         self.conn = connect(
             settings.database_url,
             autocommit=False,
