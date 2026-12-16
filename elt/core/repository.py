@@ -364,6 +364,9 @@ class CoreRepository:
                     f"{record.scrape_run_id}"
                 )
 
+            # Sentinel, not a position: the source has no coordinates and core.property's
+            # latitude/longitude/geometry are NOT NULL. The API reports (0, 0) as null
+            # (backend/app/repositories/property_repository.py); nothing may read it as a place.
             if record.latitude is None:
                 record.latitude = 0.0
 

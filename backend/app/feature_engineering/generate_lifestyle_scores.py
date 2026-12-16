@@ -69,22 +69,11 @@ def generate_lifestyle_scores():
                 WHERE feature_name='inventory_score';
                 """)
 
-                print("professional_score")
-
-                cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    locality_id,
-                    'professional_score',
-                    feature_value
-                FROM feature_store.locality_feature
-                WHERE feature_name='overall_score';
-                """)
+                # professional_score is no longer written. It copied overall_score, which in the
+                # build order does not exist yet at this step, so a clean build never produced it
+                # and a rebuild would have copied the previous run's value. Nothing reads it (the
+                # engine's "young professional" fit uses density and inventory scores); the
+                # DELETE above still clears any stale rows.
 
             conn.commit()
 

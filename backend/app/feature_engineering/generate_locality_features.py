@@ -1,8 +1,21 @@
+"""Base locality features from the listings: rent statistics, counts and centroids.
+
+Deletes and rewrites only the features it computes (BASE_FEATURES). Every derived score
+(rent, inventory, density, student, family, overall, final) is left in place and is
+recomputed by the generators that follow it in db/build_local.py's CORE_STEPS, each of
+which deletes and rewrites only its own features. Run on its own, this script therefore
+cannot remove another feature group; the derived scores just keep their previous values
+until the later steps run.
+"""
+
 from backend.app.database import (
     init_pool,
     close_pool,
     get_connection,
 )
+
+BASE_FEATURES = ("avg_rent", "min_rent", "max_rent", "listing_count", "property_count",
+                 "centroid_lat", "centroid_lon")
 
 
 def generate_locality_features():
@@ -10,30 +23,10 @@ def generate_locality_features():
     with get_connection() as conn:
         with conn.cursor() as cur:
 
-            print("Clearing old features...")
+            print("Clearing old base features...")
 
-            # Clear every feature this pipeline family regenerates, but keep
-            # the OSM accessibility features (elt.features.accessibility):
-            # they are recomputed by their own pipeline from different
-            # source data, and wiping them here would leave them missing
-            # until that pipeline happens to run again.
-            cur.execute("SELECT to_regclass('feature_store.feature_definition') IS NOT NULL")
-            if cur.fetchone()[0]:
-                cur.execute("""
-                    DELETE FROM feature_store.locality_feature
-                    WHERE feature_name NOT IN (
-                        SELECT feature_name
-                        FROM feature_store.feature_definition
-                        WHERE methodology_version LIKE 'access-%'
-                    );
-                """)
-            else:
-                # No feature_definition table (production has none) does not mean no
-                # accessibility features: keep them by name.
-                from backend.app.rag.access import ACCESS_FEATURES
-
-                cur.execute("DELETE FROM feature_store.locality_feature WHERE feature_name <> ALL(%s)",
-                            (list(ACCESS_FEATURES),))
+            cur.execute("DELETE FROM feature_store.locality_feature WHERE feature_name = ANY(%s)",
+                        (list(BASE_FEATURES),))
 
             print("avg_rent")
 
@@ -170,7 +163,8 @@ def generate_locality_features():
 
         conn.commit()
 
-    print("Done")
+    print("Done. Derived scores were not recomputed: run the later CORE_STEPS of db/build_local.py "
+          "(or the whole build) to bring them in line with these base features.")
 
 
 if __name__ == "__main__":

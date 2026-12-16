@@ -109,6 +109,7 @@ def test_ingestion_repositories_refuse_remote(no_db, monkeypatch, module, cls):
     "backend.app.analytics.generate_locality_metrics_legacy",
     "backend.app.data_quality.load_locality_mapping",
 ])
+@pytest.mark.filterwarnings("ignore:.*found in sys.modules after import of package:RuntimeWarning")
 def test_backend_write_scripts_refuse_remote(no_db, monkeypatch, module):
     from backend.app.config import settings
 

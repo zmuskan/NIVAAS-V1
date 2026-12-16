@@ -24,8 +24,11 @@ class PropertyRepository:
             p.bathrooms,
             p.area_sqft,
             p.furnishing_status,
-            p.latitude,
-            p.longitude,
+            -- The listing source has no coordinates; the load stores (0, 0) only because the
+            -- columns are NOT NULL (elt/core/repository.py). Report that as missing, never as
+            -- a position.
+            CASE WHEN p.latitude = 0 AND p.longitude = 0 THEN NULL ELSE p.latitude END AS latitude,
+            CASE WHEN p.latitude = 0 AND p.longitude = 0 THEN NULL ELSE p.longitude END AS longitude,
 
             li.listing_id,
             li.rent_amount,
