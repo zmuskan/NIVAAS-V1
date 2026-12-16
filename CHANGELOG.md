@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased (release sprint)
+## Unreleased (V1 final completion, 2026-12-16; branch `feature/nivbot-planner-release-hardening`)
+
+- Data: migration 007 stores missing property coordinates as NULL instead of a `(0, 0)` placeholder, with checks
+  that keep latitude, longitude and geometry in step and refuse `(0, 0)`; the core load refuses a database
+  without it. Applied and rehearsed locally only; production unchanged (docs/07_DEPLOYMENT.md §2.2).
+- Feature store: `backend/app/feature_engineering/pipeline.py` is the single, documented order. Running any stage
+  refreshes everything derived from it in one transaction ending with a consistency/staleness check; a failure
+  rolls everything back. Formulas unchanged; all 183 stored scores reproduce exactly.
+- NivBot: methodology questions phrased without a score word ("what goes into a recommendation?") route to
+  methodology; BM25 falls back to stemmed matching only when no exact word matches; dense retrieval falls back to
+  BM25 when Ollama is down; explicit house numbers are masked in outbound prompts.
+- Frontend: a "Checked" note on answers that passed validation and cite at least one source.
+- Evaluation: `eval/datasets/methodology_v1.jsonl` (dev/test split) and `eval/run_methodology_eval.py`.
+- Docs: database integrity audit, deployment release order and push behaviour, README and evidence refreshed.
+
+## Earlier (release sprint)
 
 - NivBot defaults to deterministic mode (`LLM_PROVIDER=none`): no model, API key or outbound request is needed;
   an external provider is used only when chosen explicitly. `/nivbot/status` reports the mode.

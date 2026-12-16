@@ -70,10 +70,16 @@ SELECT to_regclass('feature_store.locality_feature_status'), to_regclass('core.l
 SELECT to_regclass('analytics.locality_metrics'), to_regclass('analytics.locality_mapping');   -- both must exist
 ```
 
-**Do not run `db/migrate.py` against production for this release.** Rehearsed on a copy of a production-shaped
-database it completes and changes no existing row, but it adds empty anchor and status tables and does not bring
-back map pins or missing-value reasons. Those need the rows of `core.locality_anchor` and
-`feature_store.locality_feature_status` copied from the local database, as a separate, approved step.
+**Do not run `db/migrate.py` against production for this release.** The code needs no migration: the property
+API reports production's old `(0, 0)` placeholder coordinates as null. Rehearsed on 2026-12-16 on a
+production-shaped copy (the local database without the six tables production lacks), migrations 001–007 all
+apply, a second run applies nothing, and the only existing rows changed are the 460 property coordinates, which
+migration 007 turns from `(0, 0)` into NULL (their `updated_at` is kept, so data freshness is unaffected);
+listings and all 3,891 feature values are unchanged. It also adds empty anchor and status tables, which do not
+bring back map pins or missing-value reasons. Applying it to production is therefore a separate, approved
+operation: take a dump first (§6), run `python db/migrate.py --status`, then `python db/migrate.py` with the
+owner URL and `NIVAAS_ALLOW_REMOTE_WRITES=1` for that one run. Copying `core.locality_anchor` and
+`feature_store.locality_feature_status` rows from the local database is another separate step.
 
 ### 2.2.1 Check the migration state
 
@@ -228,6 +234,32 @@ to `false` and key on the connection address until the proxy chain is known.
 - Render and Vercel: redeploy the previous successful deploy from each dashboard.
 - Database: migrations add objects idempotently and are not reversed automatically. Take a dump before applying a
   migration (`pg_dump -Fc '<owner url>' > pre_migration.dump`) and restore it if a migration must be undone.
+  Migration 007 also carries its own reverse statements in its header comment (restores the `(0, 0)` placeholder
+  and the NOT NULL constraints); they were tested on a local copy.
+
+## 6.1 Release order for the `feature/nivbot-planner-release-hardening` branch
+
+Production runs `e872a6c` (`main`). The branch adds three commits on top of it plus the final-completion commits;
+none needs a database change (see §2.2).
+
+1. Review and merge the branch into `main` only when a deploy is approved; with Render auto-deploy off and the
+   Vercel Git integration disconnected, merging alone deploys nothing.
+2. Backend first: deploy the new `main` commit on Render manually, check `/health`, `/nivbot/status`
+   (`provider: none`, planner `off`) and the smoke tests in §5. The frontend validates every API response
+   against its contract, and its compatibility with the old backend was not tested, so the backend goes first.
+3. Frontend: redeploy on Vercel with `VITE_API_BASE_URL` set (the build fails without it).
+4. Rollback: redeploy the previous Render and Vercel deploys (`e872a6c`). No database step is involved.
+
+## 6.2 What a push triggers
+
+Checked on 2026-12-16 from the repository and GitHub (read-only): there are no GitHub Actions workflows and no
+repository webhooks; Vercel's GitHub app has created Production deployments only for `main` commits (the last on
+2026-12-14, for `e872a6c`) and one Preview deployment, for a `develop` push in August; Render reports nothing to
+GitHub and there is no `render.yaml`, so no Render Blueprint preview environments. On 2026-12-15 Render auto-deploy
+was switched off and the Vercel Git integration disconnected. A push of a branch other than `main` therefore cannot
+deploy production. If the Vercel integration is ever reconnected, such a push can create a Vercel Preview (frontend
+only, its own URL); it never changes the production site or any database. No deploy runs a migration: the API's
+start command only opens a connection pool, and the API contains no write SQL.
 
 ## 7. Known operational limits
 

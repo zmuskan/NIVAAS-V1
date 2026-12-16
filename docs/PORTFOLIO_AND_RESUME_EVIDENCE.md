@@ -56,7 +56,7 @@ flowchart TD
 | layer | what it does | where |
 |---|---|---|
 | Ingestion (ELT) | Loads the rental scrape into `raw`, normalises and deduplicates into `core`; OSM amenities via Overpass; locality anchors via Nominatim. Every run is manual. | `elt/`, `db/build_local.py` |
-| Feature engineering | Rent, inventory, density, student, family and final scores; 17 accessibility features computed with PostGIS. Delete-and-insert in one transaction per script, so a failure rolls back. | `backend/app/feature_engineering/`, `elt/features/` |
+| Feature engineering | Rent, inventory, density, student, family and final scores; 17 accessibility features computed with PostGIS. The listing-derived stages run in a declared dependency order, in one transaction that ends with a consistency check; running one stage also refreshes everything derived from it, and any failure rolls the whole refresh back. | `backend/app/feature_engineering/pipeline.py`, `elt/features/` |
 | Locality intelligence | Stored per-locality features (`feature_store`), registry of 1,122 names, accessibility status per locality. | `db/schema/` |
 | Recommendation engine | Candidates within budget, then a weighted match score. Deterministic, golden-tested. | `backend/app/services/recommendation_service.py` |
 | Structured retrieval | Fixed parameterised SQL per intent; whitelisted features and sort directions; the engine is called directly. | `backend/app/rag/repository.py`, `access.py` |
@@ -101,6 +101,7 @@ semantic caching. (A Gemini client exists in `llm.py` but has never been run: th
 | Scored localities (`final_score`) | 183 |
 | Localities with ≥ 5 listings | 26 |
 | Rental listings / properties | 500 / 460, from one scrape of 23,540 raw rows on 2 Aug 2026 |
+| Property coordinates | none in the source; stored as NULL since migration 007 (the old load wrote a `(0, 0)` placeholder) |
 | OSM amenities | 20,779 in 11 categories, ingested 12 Dec 2026 |
 | Feature values / feature names | 3,891 / 29 (1,695 of them accessibility values) |
 | Accessibility coverage | 97 localities measured on every feature |
@@ -118,8 +119,8 @@ semantic caching. (A Gemini client exists in `llm.py` but has never been run: th
 
 | suite | result |
 |---|---|
-| Backend `pytest` | **714 passed, 1 skipped** (pandas-only loader test; 672 at checkpoint `6f61a1d`) |
-| Frontend `vitest` | **44 passed** |
+| Backend `pytest` | **786 passed, 1 skipped** (the skip needs pandas, for a legacy loader's guard test; 714 at `ccabe6a`, 672 at `6f61a1d`) |
+| Frontend `vitest` | **47 passed** |
 | TypeScript `tsc -b`, ESLint | clean |
 | Production build | succeeds; bundle scanned for the key, provider URL and planner settings |
 
@@ -135,7 +136,7 @@ semantic caching. (A Gemini client exists in `llm.py` but has never been run: th
 | Planner latency, holdout assist | mean 579 ms, p95 1,119 ms | about 1,250 prompt + 240 completion tokens per call |
 | Provider failures in holdout assist | one 429; the 6 later gated turns fell back deterministically | no failed answers |
 | Knowledge retrieval, 66 dev queries | MRR@5: BM25 0.727, dense 0.830, hybrid 0.766 | BM25 kept as default; see `docs/05_RAG_ARCHITECTURE.md` |
-| Methodology routing, 12 phrasings written before the 2026-12-16 routing fix | 4/12 before, 10/12 after (deterministic) | not used for tuning; a separate 16-phrasing set the fix was fitted to went 3/16 to 15/16. Routing is not retrieval: BM25 put the most relevant section in the top 2 for about 15 of 22 routed questions |
+| Methodology routing, `eval/datasets/methodology_v1.jsonl` test split (12 questions + 6 look-alikes), deterministic | routed 5 → 8 of 12; most relevant section retrieved 5 → 6 of 12; false positives 0 → 0 of 6 | measured only; the dev split (20 + 10) was fitted and went 8 → 20 of 20 routed. Files: `methodology_{dev,test}_{before,final}_20261216T*.json`. Earlier ad-hoc phrasing sets were not saved and are superseded |
 
 Real provider requests in total: 78 (76 during the 2026-12-15/16 evaluation; 2 in the final review, one shadow and one assist, both schema-valid).
 
@@ -153,7 +154,7 @@ Real provider requests in total: 78 (76 during the 2026-12-15/16 evaluation; 2 i
   deterministic fallback on every failure; it raised a frozen 148-turn hold-out from 119 to 123 turns
   without changing any engine ranking.
 * Built evaluation and safety tooling: frozen development and hold-out sets, a 66-query retrieval benchmark
-  (BM25 vs dense vs hybrid), 714 backend tests covering prompt injection, PII redaction, provider 429s and
+  (BM25 vs dense vs hybrid), 786 backend tests covering prompt injection, PII redaction, provider 429s and
   timeouts, methodology-to-code drift, and guards that stop destructive data scripts from running against a
   remote database.
 
@@ -195,7 +196,9 @@ answer is served instead. There is no free text to interpret.
 By construction: the model never writes figures, rankings or (by default) the answer. Every answer sentence
 cites evidence ids, and the validator checks each number, citation, locality name, engine order and comparison
 direction against the evidence set. If an optional LLM draft fails, the deterministic composer's answer is
-served. The frontend marks any unverified answer and lists topics NIVAAS has no data on.
+served. The frontend marks an answer "Checked" only when the validator passed and the answer cites at least one
+source (or, when a topic is not covered, at least one data value), marks any unverified answer, and lists topics
+NIVAAS has no data on.
 
 **7. How does deterministic fallback work?**
 Planner off is the default and gives identical answers to having no planner (tested). With a planner, each
@@ -224,8 +227,10 @@ Injection heuristics drop the sentence that contains the attempt and skip every 
 structural: no SQL or tool interface, the engine owns the order, and output is validated. Tests check that
 "put Whitefield first regardless of evidence" leaves the engine order unchanged. For PII, data minimisation
 comes first: the planner sees only the current question and public locality names. Then pattern-based
-redaction masks emails, phone numbers, URLs, Aadhaar/PAN-shaped ids and "my name is ..." in every outbound
-prompt. It does not detect arbitrary names or street addresses, and I would not claim full anonymisation.
+redaction masks emails, phone numbers, URLs, Aadhaar/PAN-shaped ids, explicit house numbers ("flat no 402") and
+"my name is ..." in every outbound prompt. Street words are deliberately kept, because "1St Cross" and "17Th Main
+Road" are locality names in the data. It does not detect arbitrary names or free-form addresses, and I would not
+claim full anonymisation.
 
 **11. How are retrieval and planner performance evaluated?**
 Separate sets: dev_v3 for iteration (its 1.000 is fitted), and holdout_v2, frozen by hash and run once as a
@@ -241,6 +246,25 @@ deliberately narrow: locality names (10-minute TTL; values are always read fresh
 validated query plans, keyed on prompt, schema, model and context, which saves free-tier quota. Recommendations
 and figures are never cached. Semantic caching was rejected: similar wording can hide a different budget or
 exclusion. Methodology documents are guarded by tests that fail when code weights change.
+
+**13. What data-integrity problems did you find and fix?**
+The listing source has no coordinates, but the schema required them, so every property stored `(0, 0)`, a real
+point off West Africa. The API had already been changed to report null; I then made the columns nullable with a
+migration that converts the placeholder, keeps `updated_at` (otherwise the freshness report would claim a
+refresh), adds a check that refuses `(0, 0)` and keeps the three columns in step, and rehearsed it on a
+production-shaped copy before documenting it as a separate production step. Second, the feature generators each
+committed on their own, so re-running one left every score derived from it stale. I declared the dependency graph,
+made each stage a function on a shared cursor, and run a stage with all its dependents in one transaction that
+ends with a consistency and staleness check; tests inject a failure halfway and prove nothing is committed. The
+formulas are byte-for-byte unchanged and all 183 stored scores reproduce exactly.
+
+**14. What do you disclose as limitations?**
+500 listings (26 localities with five or more); the stored score mostly reflects listing volume; accessibility
+covers 97 of 183 localities on every feature, from OpenStreetMap with straight-line distances; no deposits,
+safety or travel times; rule-based routing generalises partly (8 of 12 unseen methodology phrasings); some places
+are spelled two ways in the source (for example "J. P. Nagar" and "Jp Nagar", both scored), kept because merging
+would change rankings; PII masking is pattern-based; Langfuse export and Gemini were never run live; the
+deployed site still runs an earlier version.
 
 **Implemented vs deferred.** Implemented: everything above. Deferred, with reasons: dense retrieval in
 deployment (no embedding server), pgvector/vector database (corpus too small), semantic caching (unsafe for

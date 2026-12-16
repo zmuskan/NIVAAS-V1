@@ -456,7 +456,11 @@ On the original 24 queries (now 23 chunks): BM25 MRR 0.772, dense 0.826, hybrid 
 * End to end, the misses that mattered were routing, not ranking: questions about freshness, limitations,
   budget weight and sample reliability never reached retrieval. Those are fixed by routing and, for freshness and
   reliability, by fetching the defining section directly (see `pipeline._direct_knowledge`).
-* A light suffix stemmer for BM25 was measured and rejected (v1 MRR +0.011, v2 hit@1 −0.015).
+* A light suffix stemmer for BM25 was measured and rejected as the ranking method (v1 MRR +0.011, v2 hit@1 −0.015).
+  Since 2026-12-16 it is used only as a fallback index, when no section shares an exact word with the question
+  ("What is the scoring method?" previously retrieved nothing). Exact-word rankings, and so the figures above,
+  are unchanged: on both labelled sets top-1 and top-2 are identical to before.
+* Dense and hybrid retrieval fall back to BM25 when Ollama is unreachable (dense used to raise).
 * No vector database: 23 chunks × 768 floats are held in memory per process. pgvector would add an extension
   and a migration for no measurable benefit at this corpus size. Revisit if the corpus grows by an order of
   magnitude or must be searched from several services.
@@ -697,8 +701,14 @@ python -m eval.benchmark --provider ollama --model llama3.2 --iterations 3 --war
 - The NLU is rule-based. Phrasings far outside the evaluated set may be misclassified; the answer remains grounded, but may be less relevant.
 - Known routing gaps (each answer is still grounded; none contacts a model):
   - "What is rent per square foot?" is classified `out_of_scope`, although `knowledge/features.md` defines it. ("What is the median rent per sq ft in HSR Layout?" works.)
-  - "How does the recommendation engine work?" runs a recommendation (top 5 with no budget) instead of explaining the method. "How is the match score calculated?" returns the method.
-  - Methodology paraphrases generalise poorly: on 12 unseen phrasings written after the 2026-12-16 routing fixes, 6 reached the right section. All 6 misses are gated to the planner in `assist` mode; whether the model then routes them correctly has not been measured.
+  - Methodology paraphrases still generalise only partly. `eval/datasets/methodology_v1.jsonl` (48 questions,
+    written before the second 2026-12-16 routing change) has a dev split, which the change was fitted to
+    (routed 8 → 20 of 20), and a test split that was only measured: routed 5 → 8 of 12, most relevant section
+    retrieved 5 → 6 of 12, look-alike questions wrongly routed 0 → 0 of 6
+    (`eval/results/methodology_test_{before,final}_*.json`). The change added mechanism phrasings to
+    `nlu._METHOD_PROCESS_RE` (still only without a named locality or a stated constraint) and fetches the
+    recommendation-engine section directly for them. "How does the recommendation engine work?", listed here
+    before, now routes to methodology.
   - ("How does the commute bonus work?", listed here before, is fixed.)
 - The rate limiter is per process.
 
