@@ -31,12 +31,9 @@ CORE_STEPS = [
     ["-m", "elt.sources.rentals"],
     ["-m", "elt.staging"],
     ["-m", "elt.core"],
-    ["-m", "backend.app.feature_engineering.generate_locality_features"],
-    ["-m", "backend.app.feature_engineering.density_feature_generator"],
-    ["-m", "backend.app.feature_engineering.generate_recommendation_features"],
-    ["-m", "backend.app.feature_engineering.generate_lifestyle_scores"],
-    ["-m", "backend.app.feature_engineering.generate_legacy_overall_score"],
-    ["-m", "backend.app.feature_engineering.generate_overall_scores"],
+    # Every listing-derived feature, in dependency order, in one transaction
+    # (backend/app/feature_engineering/pipeline.py documents the order).
+    ["-m", "backend.app.feature_engineering.pipeline"],
     ["-m", "backend.app.analytics.generate_locality_mapping"],
     ["-m", "elt.analytics"],
 ]

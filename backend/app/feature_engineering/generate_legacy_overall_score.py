@@ -11,12 +11,12 @@ It was checked against the development database: all 183 stored values match
 to within 1e-6. Without this script a freshly built database has no
 overall_score at all.
 
-Run after the lifestyle scores (family_score), e.g.:
+A stage of backend/app/feature_engineering/pipeline.py (after the lifestyle scores), e.g.:
 
     python -m backend.app.feature_engineering.generate_legacy_overall_score
 """
 
-from backend.app.database import close_pool, get_connection, init_pool
+from backend.app.feature_engineering import pipeline
 
 FORMULA_SQL = """
 INSERT INTO feature_store.locality_feature (locality_id, feature_name, feature_value)
@@ -34,22 +34,20 @@ WHERE f.feature_name = 'family_score'
 """
 
 
-def generate_legacy_overall_score() -> int:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM feature_store.locality_feature WHERE feature_name = 'overall_score'")
-            cur.execute(FORMULA_SQL)
-            written = cur.rowcount
-        conn.commit()
-    return written
+STAGE = "generate_legacy_overall_score"
+
+
+def write(cur) -> int:
+    """Delete and rewrite overall_score on ``cur``; no commit. Returns rows written."""
+    cur.execute("DELETE FROM feature_store.locality_feature WHERE feature_name = 'overall_score'")
+    cur.execute(FORMULA_SQL)
+    return cur.rowcount
+
+
+def generate_legacy_overall_score() -> dict[str, int]:
+    """Refresh overall_score and its dependents, in one committed transaction."""
+    return pipeline.refresh(STAGE)
 
 
 if __name__ == "__main__":
-    from backend.app.write_guard import require_local_database
-
-    require_local_database(script=__file__)
-    init_pool()
-    try:
-        print(f"overall_score written for {generate_legacy_overall_score()} localities")
-    finally:
-        close_pool()
+    pipeline.run_stage_cli(STAGE)

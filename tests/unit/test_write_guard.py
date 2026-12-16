@@ -105,6 +105,7 @@ def test_ingestion_repositories_refuse_remote(no_db, monkeypatch, module, cls):
     "backend.app.feature_engineering.generate_lifestyle_scores",
     "backend.app.feature_engineering.generate_legacy_overall_score",
     "backend.app.feature_engineering.generate_overall_scores",
+    "backend.app.feature_engineering.pipeline",
     "backend.app.analytics.generate_locality_mapping",
     "backend.app.analytics.generate_locality_metrics_legacy",
     "backend.app.data_quality.load_locality_mapping",
@@ -158,7 +159,17 @@ def test_every_module_with_write_sql_is_guarded():
         text = path.read_text(encoding="utf-8")
         if not _WRITE_SQL.search(text) or rel in _HANDED_A_CONNECTION:
             continue
-        if "require_local_database" in text or "from elt.common.database import get_connection" in text:
+        if ("require_local_database" in text or "from elt.common.database import get_connection" in text
+                # feature stages: their entry point and pipeline.refresh() both guard
+                or "pipeline.run_stage_cli(STAGE)" in text):
             continue
         unguarded.append(rel)
     assert unguarded == []
+
+
+def test_feature_pipeline_refresh_refuses_remote_before_connecting(no_db):
+    from backend.app.feature_engineering import pipeline
+
+    with pytest.raises(SystemExit) as exc:
+        pipeline.refresh(database_url=REMOTE)
+    _refused(exc)

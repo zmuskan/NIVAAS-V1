@@ -1,103 +1,95 @@
-from backend.app.database import (
-    init_pool,
-    close_pool,
-    get_connection,
-)
+"""final_score, the stored locality score. Stage of backend/app/feature_engineering/pipeline.py."""
+
+from backend.app.feature_engineering import pipeline
+
+STAGE = "generate_overall_scores"
 
 
-def generate_final_scores():
+def write(cur) -> int:
+    """Delete and rewrite this stage's features on ``cur``; no commit. Returns rows written."""
+    written = 0
+    cur.execute("""
+    DELETE
+    FROM feature_store.locality_feature
+    WHERE feature_name = 'final_score';
+    """)
 
-    init_pool()
+    cur.execute("""
+    INSERT INTO feature_store.locality_feature
+    (
+        locality_id,
+        feature_name,
+        feature_value
+    )
 
-    try:
+    SELECT
 
-        with get_connection() as conn:
-            with conn.cursor() as cur:
+        locality_id,
 
-                cur.execute("""
-                DELETE
-                FROM feature_store.locality_feature
-                WHERE feature_name = 'final_score';
-                """)
+        'final_score',
 
-                cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
+        ROUND(
+            (
+                COALESCE(MAX(
+                    CASE
+                        WHEN feature_name='rent_score'
+                        THEN feature_value
+                    END
+                ),0) * 0.30
 
-                SELECT
+                +
 
-                    locality_id,
+                COALESCE(MAX(
+                    CASE
+                        WHEN feature_name='inventory_score'
+                        THEN feature_value
+                    END
+                ),0) * 0.20
 
-                    'final_score',
+                +
 
-                    ROUND(
-                        (
-                            COALESCE(MAX(
-                                CASE
-                                    WHEN feature_name='rent_score'
-                                    THEN feature_value
-                                END
-                            ),0) * 0.30
+                COALESCE(MAX(
+                    CASE
+                        WHEN feature_name='density_score'
+                        THEN feature_value
+                    END
+                ),0) * 0.20
 
-                            +
+                +
 
-                            COALESCE(MAX(
-                                CASE
-                                    WHEN feature_name='inventory_score'
-                                    THEN feature_value
-                                END
-                            ),0) * 0.20
+                COALESCE(MAX(
+                    CASE
+                        WHEN feature_name='student_score'
+                        THEN feature_value
+                    END
+                ),0) * 0.15
 
-                            +
+                +
 
-                            COALESCE(MAX(
-                                CASE
-                                    WHEN feature_name='density_score'
-                                    THEN feature_value
-                                END
-                            ),0) * 0.20
+                COALESCE(MAX(
+                    CASE
+                        WHEN feature_name='family_score'
+                        THEN feature_value
+                    END
+                ),0) * 0.15
 
-                            +
+            )::numeric,
+            2
+        )
 
-                            COALESCE(MAX(
-                                CASE
-                                    WHEN feature_name='student_score'
-                                    THEN feature_value
-                                END
-                            ),0) * 0.15
+    FROM feature_store.locality_feature
 
-                            +
+    GROUP BY locality_id;
+    """)
+    written += cur.rowcount
 
-                            COALESCE(MAX(
-                                CASE
-                                    WHEN feature_name='family_score'
-                                    THEN feature_value
-                                END
-                            ),0) * 0.15
+    return written
 
-                        )::numeric,
-                        2
-                    )
 
-                FROM feature_store.locality_feature
-
-                GROUP BY locality_id;
-                """)
-
-            conn.commit()
-
-    finally:
-        close_pool()
-
-    print("final_score generated")
+def generate_final_scores() -> dict[str, int]:
+    """Refresh this stage and every stage downstream of it, in one committed transaction."""
+    return pipeline.refresh(STAGE)
 
 
 if __name__ == "__main__":
-    from backend.app.write_guard import require_local_database
-
-    require_local_database(script=__file__)
-    generate_final_scores()
+    pipeline.run_stage_cli(STAGE)
