@@ -97,7 +97,7 @@ export default function ComparePage() {
           });
 
     return (
-        <PageLayout aside={<NivBot compare={list.map((l) => l.name)} contextKey={`compare:${key}`} />}>
+        <PageLayout photo="metro" aside={<NivBot compare={list.map((l) => l.name)} contextKey={`compare:${key}`} />}>
             <PageTitle title="Compare localities">
                 Figures side by side. Nothing is marked better or worse: which rent or distance suits you depends on what
                 you need.

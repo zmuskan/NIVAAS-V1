@@ -104,6 +104,7 @@ export default function FindPage() {
 
     return (
         <PageLayout
+            photo="towers"
             aside={<NivBot compare={topNames} contextKey={`${queryKey}|${ranked.join(",")}`} seedState={seed} />}
         >
             <PageTitle title="Find a locality">

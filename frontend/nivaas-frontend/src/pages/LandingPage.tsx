@@ -1,16 +1,27 @@
 import { Link } from "react-router-dom";
 
+import { PHOTOS } from "@/components/PhotoBackdrop";
 import { SiteHeader } from "@/components/SiteHeader";
 
 export default function LandingPage() {
     return (
         <div className="relative flex min-h-screen flex-col overflow-hidden bg-ink">
+            {/* The photograph is the first frame while the video loads, and the whole hero
+                when the video is hidden (reduced motion) or cannot play. */}
+            <img
+                src={PHOTOS.avenue}
+                alt=""
+                aria-hidden
+                data-testid="hero-photo"
+                className="absolute inset-0 h-full w-full object-cover"
+            />
             <video
                 autoPlay
                 muted
                 loop
                 playsInline
                 preload="metadata"
+                poster={PHOTOS.avenue}
                 aria-hidden
                 className="absolute inset-0 h-full w-full object-cover motion-reduce:hidden"
             >

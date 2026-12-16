@@ -74,7 +74,7 @@ export default function ExplorePage() {
     const mapped = localities.data?.items.filter((l) => l.has_location).length ?? 0;
 
     return (
-        <PageLayout aside={<NivBot contextKey="explore" />}>
+        <PageLayout photo="avenue" aside={<NivBot contextKey="explore" />}>
             <PageTitle title="Explore localities">
                 Every locality NIVAAS scores, with rent and listings from the listing sample and, where the locality
                 could be placed on the map, distances and counts from OpenStreetMap.

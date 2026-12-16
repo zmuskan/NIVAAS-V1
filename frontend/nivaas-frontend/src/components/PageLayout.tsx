@@ -1,10 +1,21 @@
 import type { ReactNode } from "react";
 
+import { PhotoBackdrop, type PhotoName } from "@/components/PhotoBackdrop";
 import { SiteHeader } from "@/components/SiteHeader";
 
-export function PageLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function PageLayout({
+    children,
+    aside,
+    photo,
+}: {
+    children: ReactNode;
+    aside?: ReactNode;
+    /** Photograph behind the top of the page; omit for a plain ink page. */
+    photo?: PhotoName;
+}) {
     return (
-        <div className="flex min-h-screen flex-col bg-ink text-text-primary">
+        <div className="relative isolate flex min-h-screen flex-col bg-ink text-text-primary">
+            {photo && <PhotoBackdrop photo={photo} />}
             <SiteHeader />
             <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 pt-10">{children}</main>
             <footer className="border-t border-line-dark">

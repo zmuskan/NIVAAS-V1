@@ -21,7 +21,7 @@ export default function LocalityPage() {
     if (locality.error?.status === 404) return <NotFoundPage what="locality" />;
 
     return (
-        <PageLayout aside={locality.data && <NivBot locality={locality.data.name} contextKey={locality.data.name} />}>
+        <PageLayout photo="courtyard" aside={locality.data && <NivBot locality={locality.data.name} contextKey={locality.data.name} />}>
             <Link to="/explore" className="text-body-sm text-text-secondary hover:text-text-primary">
                 ← All localities
             </Link>
