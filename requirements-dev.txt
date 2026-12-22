@@ -1,6 +1,9 @@
 # Development, tests and offline data pipelines. Not needed by the deployed API.
 -r requirements.txt
 
+# Test runner (the version the backend suite passed with)
+pytest==9.2.0
+
 # tests/integration/test_similarity_equivalence.py compares the engine's
 # cosine similarity with scikit-learn's (skipped when not installed)
 scikit-learn==1.9.0

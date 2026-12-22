@@ -42,6 +42,68 @@ def test_report_tolerates_the_production_schema(db, monkeypatch):  # noqa: F811
     assert rows["rental_listings"]["status"] == "available"
 
 
+def test_every_source_declares_what_it_reads():
+    assert set(F._NEEDS) == {key for key, *_ in F._SOURCES}
+
+
+def test_report_tolerates_core_amenity_without_the_004_columns(db):  # noqa: F811
+    """Production's core.amenity predates migration 004 (no last_seen_at, updated_at). Dropped on the
+    local database inside a transaction that is always rolled back, so nothing changes."""
+    from backend.app.config import settings
+
+    db.rollback()  # end the shared fixture's read transaction: it holds a lock the ALTER needs
+    with psycopg.connect(settings.DATABASE_URL) as conn:
+        try:
+            conn.execute("SET LOCAL lock_timeout = '5s'")
+            conn.execute("ALTER TABLE core.amenity DROP COLUMN last_seen_at, DROP COLUMN updated_at")
+            rows = {r["source"]: r for r in F.freshness_report(conn)}
+        finally:
+            conn.rollback()
+        assert rows["osm_amenities"]["status"] == "unavailable"
+        assert rows["osm_amenities"]["record_count"] is None
+        assert "updated_at, last_seen_at" in rows["osm_amenities"]["reason"]
+        for key in ("rental_listings", "properties", "locality_features", "platform_scores"):
+            assert rows[key]["status"] == "available", key
+        restored = conn.execute("SELECT count(*) FROM pg_attribute WHERE attrelid = 'core.amenity'::regclass "
+                                "AND attname IN ('last_seen_at', 'updated_at') AND NOT attisdropped").fetchone()[0]
+        assert restored == 2
+
+
+def test_other_sql_errors_are_not_hidden(db, monkeypatch):  # noqa: F811
+    # A column the source does not declare: the query runs and fails loudly, not "unavailable".
+    monkeypatch.setattr(F, "_SOURCES", [("properties", "Rental properties", "core.property",
+                                         "SELECT no_such_column AS record_count FROM core.property")])
+    try:
+        with pytest.raises(psycopg.errors.UndefinedColumn):
+            F.freshness_report(db)
+    finally:
+        db.rollback()
+
+
+def _without_amenity_004_columns(monkeypatch):
+    real = F._missing_columns
+    monkeypatch.setattr(F, "_missing_columns", lambda conn, table, cols: (
+        [c for c in cols if c in ("updated_at", "last_seen_at")] if table == "core.amenity"
+        else real(conn, table, cols)))
+
+
+def test_endpoint_reports_the_missing_column_honestly(client, monkeypatch):  # noqa: F811
+    _without_amenity_004_columns(monkeypatch)
+    res = client.get("/data/freshness")
+    assert res.status_code == 200
+    rows = {s["source"]: s for s in res.json()["sources"]}
+    assert rows["osm_amenities"]["status"] == "unavailable" and rows["osm_amenities"]["last_refreshed_at"] is None
+    assert rows["rental_listings"]["status"] == "available"
+
+
+def test_nivbot_freshness_answer_without_the_amenity_columns(pipeline, monkeypatch):  # noqa: F811
+    _without_amenity_004_columns(monkeypatch)
+    out = talk(pipeline, ["When did you last refresh the listings?"])[0]
+    fields = {c["field"] for c in out.citations}
+    assert out.intent == "methodology" and out.grounded
+    assert "freshness:rental_listings" in fields and "freshness:osm_amenities" not in fields
+
+
 def test_freshness_endpoint(client):  # noqa: F811
     res = client.get("/data/freshness")
     assert res.status_code == 200

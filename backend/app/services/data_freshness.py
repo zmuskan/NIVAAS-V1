@@ -7,7 +7,11 @@ promised schedule. This module reads them with fixed, read-only SQL.
 
 A table that does not exist in a database (production has no
 metadata.pipeline_run or feature_store.locality_feature_status) is reported as
-"unavailable" instead of failing the request.
+"unavailable" instead of failing the request, and so is a table that lacks a
+column its query reads: core.amenity gets last_seen_at and updated_at only
+from migration 004, which production has not had. The check is made before
+the query runs; a query that still fails (connection lost, any other SQL
+error) raises as usual.
 """
 
 from __future__ import annotations
@@ -44,12 +48,39 @@ _SOURCES: list[tuple[str, str, str, str]] = [
                max(source_snapshot_at) AS period_end, max(computed_at) AS last_refreshed_at
           FROM feature_store.locality_feature_status"""),
 ]
-# Sources whose SQL also reads a second table.
-_ALSO_NEEDS = {"rental_listings": "raw.raw_listing"}
+# Every table and column each source's SQL reads (the required table above included).
+_NEEDS: dict[str, dict[str, tuple[str, ...]]] = {
+    "rental_listings": {"core.listing": ("created_at", "updated_at"), "raw.raw_listing": ("scraped_at",)},
+    "properties": {"core.property": ("created_at", "updated_at")},
+    "osm_amenities": {"core.amenity": ("created_at", "updated_at", "last_seen_at")},
+    "locality_features": {"feature_store.locality_feature": ("computed_at",)},
+    "platform_scores": {"feature_store.locality_feature": ("feature_name", "computed_at")},
+    "accessibility_status": {"feature_store.locality_feature_status": ("source_snapshot_at", "computed_at")},
+}
+_PIPELINE_RUN = ("metadata.pipeline_run", ("pipeline_name", "status", "started_at", "completed_at"))
 
 
 def _present(conn, table: str) -> bool:
     return conn.execute("SELECT to_regclass(%s) IS NOT NULL", (table,)).fetchone()[0]
+
+
+def _missing_columns(conn, table: str, columns: tuple[str, ...]) -> list[str]:
+    """The columns of an existing table that it does not have, in the order given."""
+    have = {r[0] for r in conn.execute(
+        "SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(%s) AND attnum > 0 AND NOT attisdropped",
+        (table,)).fetchall()}
+    return [c for c in columns if c not in have]
+
+
+def _unavailable_reason(conn, needs: dict[str, tuple[str, ...]]) -> str | None:
+    """Why a source's SQL cannot run on this database, or None when every table and column exists."""
+    for table, columns in needs.items():
+        if not _present(conn, table):
+            return "table not present in this database"
+        missing = _missing_columns(conn, table, columns)
+        if missing:
+            return f"{table} has no {', '.join(missing)} column{'s' if len(missing) > 1 else ''} in this database"
+    return None
 
 
 def _iso(value: Any) -> str | None:
@@ -63,9 +94,9 @@ def freshness_report(conn) -> list[dict[str, Any]]:
         entry: dict[str, Any] = {"source": key, "label": label, "refresh_mode": REFRESH_MODE,
                                  "record_count": None, "period_start": None, "period_end": None,
                                  "last_refreshed_at": None, "status": "unavailable"}
-        needed = [table] + ([_ALSO_NEEDS[key]] if key in _ALSO_NEEDS else [])
-        if not all(_present(conn, t) for t in needed):
-            entry["reason"] = "table not present in this database"
+        reason = _unavailable_reason(conn, {table: (), **_NEEDS[key]})
+        if reason:
+            entry["reason"] = reason
             out.append(entry)
             continue
         with conn.cursor(row_factory=dict_row) as cur:
@@ -75,7 +106,7 @@ def freshness_report(conn) -> list[dict[str, Any]]:
                      period_end=_iso(row.get("period_end")), last_refreshed_at=_iso(row.get("last_refreshed_at")),
                      status="available" if count else "empty")
         out.append(entry)
-    if _present(conn, "metadata.pipeline_run"):
+    if _unavailable_reason(conn, {_PIPELINE_RUN[0]: _PIPELINE_RUN[1]}) is None:
         out.append(_last_runs(conn))
     return out
 
