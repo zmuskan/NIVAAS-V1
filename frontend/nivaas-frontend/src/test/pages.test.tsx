@@ -7,6 +7,7 @@ import ExplorePage from "@/pages/ExplorePage";
 import FindPage from "@/pages/FindPage";
 import LocalityPage from "@/pages/LocalityPage";
 import { chat, detail, list, mockFetch, options, recommendation, summary } from "@/test/fixtures";
+import type { Recommendation, RecommendationResult } from "@/lib/api";
 
 function Where() {
     const location = useLocation();
@@ -30,81 +31,88 @@ function renderAt(path: string) {
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
 
+const food = { category: "food", label: "Food options nearby", fact: "40 restaurants and cafés mapped within 1 km" };
+const metro = { category: "metro", label: null, fact: "Metro station approximately 1.2 km away (straight line)" };
+
 describe("Explore", () => {
     const rows = [
-        summary({ locality: "Alpha", final_score: 70, final_rank: 1, nearest_metro_station_m: 2000 }),
+        summary({ locality: "Alpha", avg_rent: 30000, amenity_measured: true, lifestyle_labels: ["food"], highlights: [food, metro] }),
         summary({
             locality: "Beta",
-            final_score: 50,
-            final_rank: 2,
+            avg_rent: 15000,
             has_location: false,
             nearest_metro_station_m: null,
             hospitals_2km: null,
+            amenity_measured: false,
+            lifestyle_labels: [],
+            highlights: [],
         }),
         summary({
             locality: "Gamma",
-            final_score: 40,
-            final_rank: 3,
-            nearest_metro_station_m: 500,
+            avg_rent: 45000,
             listing_count: 2,
             reliable_sample: false,
+            amenity_measured: true,
+            lifestyle_labels: [],
+            highlights: [metro],
         }),
     ];
 
-    const names = () =>
-        within(screen.getByRole("table"))
-            .getAllByRole("rowheader")
-            .map((c) => c.textContent);
+    const names = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 
-    it("shows missing amenity values as a dash, never zero, and sorts them last", async () => {
+    it("shows photographic cards with rent and measured highlights, never listing counts, scores or zeros", async () => {
         mockFetch({ "/localities": () => list(rows) });
         renderAt("/explore");
         expect(await screen.findByText("Alpha")).toBeTruthy();
         expect(names()).toEqual(["Alpha", "Beta", "Gamma"]);
-
-        fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "metro" } });
-        expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
-
-        const beta = screen.getByText("Beta").closest("tr")!;
-        expect(within(beta).getAllByText("–").length).toBeGreaterThanOrEqual(2);
-        expect(within(beta).queryByText("0")).toBeNull();
+        const beta = screen.getByText("Beta").closest("article")!;
+        expect(within(beta).getByText("Amenity information not yet mapped for this locality.")).toBeTruthy();
+        expect(within(beta).queryByText(/\b0\b/)).toBeNull();
+        const alpha = screen.getByText("Alpha").closest("article")!;
+        expect(within(alpha).getByText("Food options nearby:", { exact: false })).toBeTruthy();
+        expect(alpha.querySelector("img")?.getAttribute("alt")).toBe("");
+        expect(alpha.querySelector("img")?.getAttribute("title")).toMatch(/Illustrative photograph/);
+        // No listing counts or NIVAAS scores on the default view.
+        expect(within(alpha).queryByText(/\b10\b/)).toBeNull(); // listing_count is 10 in the fixture
+        expect(screen.queryByText(/NIVAAS score/)).toBeNull();
+        fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "rent_asc" } });
+        expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
     });
 
-    it("shows the first 25 rows, loads more on request and resets when filters change", async () => {
-        const many = Array.from({ length: 60 }, (_, i) =>
-            summary({ locality: `Place ${String(i).padStart(2, "0")}`, final_score: 90 - i, final_rank: i + 1 }),
-        );
+    it("shows the first 24 cards, loads more on request and resets when filters change", async () => {
+        const many = Array.from({ length: 60 }, (_, i) => summary({ locality: `Place ${String(i).padStart(2, "0")}` }));
         mockFetch({ "/localities": () => list(many) });
         renderAt("/explore");
         await screen.findByText("Place 00");
-        expect(names()).toHaveLength(25);
-        fireEvent.click(screen.getByRole("button", { name: "Show 25 more" }));
-        expect(names()).toHaveLength(50);
-        fireEvent.click(screen.getByRole("button", { name: "Show 10 more" }));
+        expect(names()).toHaveLength(24);
+        fireEvent.click(screen.getByRole("button", { name: "Show 24 more" }));
+        expect(names()).toHaveLength(48);
+        fireEvent.click(screen.getByRole("button", { name: "Show 12 more" }));
         expect(names()).toHaveLength(60);
         expect(screen.queryByRole("button", { name: /more$/ })).toBeNull();
-        fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "name" } });
-        expect(names()).toHaveLength(25);
+        fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "rent_desc" } });
+        expect(names()).toHaveLength(24);
     });
 
-    it("filters by name, sample size and amenity coverage", async () => {
+    it("filters by name, rent and measured amenity labels, saying unmeasured places are hidden, not empty", async () => {
         mockFetch({ "/localities": () => list(rows) });
         renderAt("/explore");
         await screen.findByText("Alpha");
-        fireEvent.click(screen.getByLabelText("At least 5 listings"));
+        fireEvent.click(screen.getByRole("radio", { name: "Up to ₹40k" }));
         expect(names()).toEqual(["Alpha", "Beta"]);
-        fireEvent.click(screen.getByLabelText("Has amenity data"));
+        fireEvent.click(screen.getByRole("radio", { name: "Any rent" }));
+        fireEvent.click(screen.getByRole("button", { name: "Food options" }));
         expect(names()).toEqual(["Alpha"]);
+        expect(screen.getByText(/hidden because they have not been measured, not because they lack facilities/)).toBeTruthy();
         fireEvent.change(screen.getByPlaceholderText("Search by name"), { target: { value: "zzz" } });
-        expect(screen.getByText("No locality matches these filters")).toBeTruthy();
+        expect(screen.getByText("No neighbourhood matches these filters")).toBeTruthy();
     });
 
     it("takes the small-sample threshold from the backend, not a frontend constant", async () => {
         mockFetch({ "/localities": () => list(rows, 8) });
         renderAt("/explore");
-        await screen.findByText("Alpha");
-        expect(screen.getByLabelText("At least 8 listings")).toBeTruthy();
-        expect(screen.getByText(/Fewer than 8 listings: rent and scores/)).toBeTruthy();
+        await screen.findByText("Gamma");
+        expect(screen.getByText("Small sample (under 8 listings): indicative only")).toBeTruthy();
     });
 
     it("shows a contract error instead of rendering a malformed response", async () => {
@@ -112,17 +120,17 @@ describe("Explore", () => {
         mockFetch({ "/localities": () => ({ items: [{ locality: "Alpha", avg_rent: "cheap" }], total: 1 }) });
         renderAt("/explore");
         expect(await screen.findByText(/unexpected format/)).toBeTruthy();
-        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.queryByRole("article")).toBeNull();
         error.mockRestore();
     });
 
-    it("builds a comparison link from selected rows", async () => {
+    it("builds a comparison link from selected cards", async () => {
         mockFetch({ "/localities": () => list(rows) });
         renderAt("/explore");
         await screen.findByText("Alpha");
-        fireEvent.click(screen.getByLabelText("Compare Alpha"));
+        fireEvent.click(screen.getByRole("button", { name: "Compare Alpha" }));
         expect(screen.queryByRole("link", { name: /Compare 2/ })).toBeNull();
-        fireEvent.click(screen.getByLabelText("Compare Gamma"));
+        fireEvent.click(screen.getByRole("button", { name: "Compare Gamma" }));
         fireEvent.click(screen.getByRole("link", { name: "Compare 2" }));
         expect(screen.getByTestId("where").textContent).toBe("/compare?l=Alpha&l=Gamma");
     });
@@ -141,100 +149,119 @@ describe("Explore", () => {
     });
 });
 
+const v3item: Recommendation = {
+    ...recommendation.items[0]!,
+    match_label: "Strong match",
+    explanation: "Alpha fits your budget, and it has more mapped food options nearby than most localities.",
+    lifestyle_highlights: [food],
+    amenity_measured: true,
+    distance_km: null,
+};
+const v3: RecommendationResult = {
+    ...recommendation,
+    items: [v3item, { ...v3item, locality: "Beta", rank: 2, match_label: "Good match", amenity_measured: false, lifestyle_highlights: [] }],
+    destination: {
+        id: null,
+        text: "Somewhere Unknown",
+        name: null,
+        place_type: null,
+        state: "unresolved",
+        source: null,
+        lat: null,
+        lon: null,
+        work_area_group: null,
+        note: "NIVAAS could not locate “Somewhere Unknown”, so where you work or study is not used in this ranking.",
+    },
+    priorities: ["food", "parks"],
+};
+
+function posted(fetch: ReturnType<typeof mockFetch>) {
+    const post = fetch.mock.calls.find(([url, init]) => String(url).endsWith("/recommend") && init?.method === "POST");
+    return JSON.parse(String(post?.[1]?.body));
+}
+
 describe("Find", () => {
-    it("shows one error, not two, when the server is unreachable, and retries both requests", async () => {
+    it("walks the original journey: budget, a typed place, up to two priorities, who is moving, then matches", async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const fetch = mockFetch({
+            "/places/search": () => ({ query: "x", results: [], geocoder_available: true }),
+            "/recommend/options": () => options,
+            "/recommend": () => v3,
+        });
+        renderAt("/find");
+        fireEvent.change(screen.getByPlaceholderText("Your name (optional)"), { target: { value: "Asha" } });
+        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        fireEvent.click(await screen.findByRole("button", { name: "₹15k – 25k" }));
+
+        const where = await screen.findByPlaceholderText("Where will you work or study?");
+        fireEvent.change(where, { target: { value: "Somewhere Unknown" } });
+        // The OpenStreetMap lookup is offered, with its disclosure, but never made unasked.
+        expect(screen.getByText(/sends what you typed to OpenStreetMap's Nominatim service/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Continue with what I typed" }));
+
+        const group = await screen.findByRole("group", { name: "Priorities, choose up to two" });
+        fireEvent.click(within(group).getByRole("button", { name: "Food options nearby" }));
+        fireEvent.click(within(group).getByRole("button", { name: "Parks and green spaces nearby" }));
+        const third = within(group).getByRole("button", { name: "Affordable rent" }) as HTMLButtonElement;
+        expect(third.disabled).toBe(true);
+        expect(screen.getByText(/2\/2 chosen/)).toBeTruthy();
+        fireEvent.click(within(document.getElementById("ch-priorities")!).getByRole("button", { name: "Continue" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Student" }));
+
+        expect(await screen.findByText("We've seen enough.", { exact: false })).toBeTruthy();
+        expect(await screen.findByRole("heading", { name: "Alpha" }, { timeout: 3000 })).toBeTruthy();
+        expect(fetch.mock.calls.some(([url]) => String(url).includes("/places/geocode"))).toBe(false);
+        expect(posted(fetch)).toMatchObject({
+            min_budget: 15000,
+            max_budget: 25000,
+            user_type: "student",
+            priorities: ["food", "parks"],
+            destination_text: "Somewhere Unknown",
+            destination_id: null,
+        });
+        const where2 = screen.getByTestId("where").textContent ?? "";
+        expect(where2).toContain("p=food%2Cparks");
+        expect(where2).not.toContain("Asha"); // the name never enters the URL
+        expect(screen.getByText("Asha, here's your Bengaluru")).toBeTruthy();
+        expect(screen.getByText(/could not locate “Somewhere Unknown”/)).toBeTruthy();
+        expect(screen.getByText("Strong match · your top match")).toBeTruthy();
+        expect(screen.getAllByText(/more mapped food options nearby than most localities/).length).toBeGreaterThan(0);
+    }, 10000);
+
+    it("keeps raw scores and listing counts out of the default results, behind “How we ranked this”", async () => {
+        mockFetch({ "/recommend/options": () => options, "/recommend": () => v3 });
+        renderAt("/find?min=15000&max=25000&who=student&p=food,parks");
+        await screen.findByRole("heading", { name: "Alpha" });
+        const how = screen.getByText("How we ranked this").closest("details")!;
+        expect(how.open).toBe(false);
+        expect(within(how).getAllByText("Budget fit").length).toBeGreaterThan(0);
+        const outside = (re: RegExp) => screen.queryAllByText(re).filter((el) => !how.contains(el));
+        expect(outside(/12 listings/)).toHaveLength(0);
+        expect(outside(/104\.5|match score/)).toHaveLength(0);
+        // Beta has no mapped amenities: it says so rather than showing zero.
+        const beta = screen.getByRole("heading", { name: "Beta" }).closest("article")!;
+        expect(within(beta).getByText("Amenity information not yet mapped for this locality.")).toBeTruthy();
+    });
+
+    it("shows one error, not two, when the server is unreachable, and retries", async () => {
         let down = true;
         mockFetch({
             "/recommend/options": () => (down ? new Response("{}", { status: 500 }) : options),
-            "/recommend": () => (down ? new Response("{}", { status: 500 }) : recommendation),
+            "/recommend": () => (down ? new Response("{}", { status: 500 }) : v3),
         });
         renderAt("/find?min=10000&max=25000");
         const retry = await screen.findByRole("button", { name: "Try again" });
         expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
         down = false;
         fireEvent.click(retry);
-        expect(await screen.findByRole("button", { name: "Show matches" })).toBeTruthy();
-        expect(await screen.findAllByText(/^match score/)).not.toHaveLength(0);
+        expect(await screen.findByRole("heading", { name: "Alpha" })).toBeTruthy();
     });
 
-    it("validates the budget before asking the engine", async () => {
+    it("still reads older links (?priority=&work=)", async () => {
         const fetch = mockFetch({ "/recommend/options": () => options, "/recommend": () => recommendation });
-        renderAt("/find");
-        fireEvent.change(await screen.findByLabelText("Minimum (₹)"), { target: { value: "30000" } });
-        fireEvent.change(screen.getByLabelText("Maximum (₹)"), { target: { value: "10000" } });
-        fireEvent.click(screen.getByRole("button", { name: "Show matches" }));
-        expect(screen.getByRole("alert").textContent).toMatch(/cannot be higher/);
-        expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/recommend"))).toBe(false);
-    });
-
-    it("sends the chosen inputs and shows the engine's own breakdown", async () => {
-        const fetch = mockFetch({ "/recommend/options": () => options, "/recommend": () => recommendation });
-        renderAt("/find");
-        fireEvent.click(await screen.findByRole("button", { name: "₹15k–25k" }));
-        fireEvent.change(screen.getByLabelText("Who is moving"), { target: { value: "student" } });
-        fireEvent.click(screen.getByLabelText(/Lower rent/));
-        fireEvent.change(screen.getByLabelText("Work or study area"), { target: { value: "electronic_city" } });
-        fireEvent.click(screen.getByRole("button", { name: "Show matches" }));
-
-        expect(await screen.findByRole("link", { name: "Alpha" })).toBeTruthy();
-        const post = fetch.mock.calls.find(([url, init]) => String(url).endsWith("/recommend") && init?.method === "POST");
-        expect(JSON.parse(String(post?.[1]?.body))).toEqual({
-            min_budget: 15000,
-            max_budget: 25000,
-            user_type: "student",
-            priority: "affordable",
-            office_locality: "electronic_city",
-            limit: 10,
-        });
-        expect(screen.getByTestId("where").textContent).toContain("priority=affordable");
-        expect(screen.getByText("Top 1 of 7 eligible localities", { exact: false })).toBeTruthy();
-        expect(screen.getByText("(capped from 104.5)", { exact: false })).toBeTruthy();
-        expect(screen.getByText("Budget fit")).toBeTruthy();
-        // "young professional" duplicates "professional" in the engine and is not offered twice.
-        expect(screen.getAllByRole("option", { name: "Working professional" })).toHaveLength(1);
-    });
-
-    it("defaults to the priority the engine applies when none is chosen, and offers no fake neutral option", async () => {
-        const fetch = mockFetch({ "/recommend/options": () => options, "/recommend": () => recommendation });
-        renderAt("/find");
-        fireEvent.click(await screen.findByRole("button", { name: "Under ₹15k" }));
-        expect(screen.queryByText("No preference")).toBeNull();
-        expect((screen.getByLabelText(/More homes to choose from/) as HTMLInputElement).checked).toBe(true);
-        fireEvent.click(screen.getByRole("button", { name: "Show matches" }));
-        await screen.findByRole("link", { name: "Alpha" });
-        const post = fetch.mock.calls.find(([url, init]) => String(url).endsWith("/recommend") && init?.method === "POST");
-        expect(JSON.parse(String(post?.[1]?.body)).priority).toBe("choices");
-    });
-
-    it("describes each choice with the engine's own term, not a frontend copy", async () => {
-        mockFetch({
-            "/recommend/options": () => ({
-                ...options,
-                priority_details: { ...options.priority_details, affordable: "engine rent term" },
-                lifestyle_details: { ...options.lifestyle_details, family: "engine family term" },
-                commute_bonus: 12,
-            }),
-        });
-        renderAt("/find");
-        expect(await screen.findByText(/Priority term: engine rent term\./)).toBeTruthy();
-        expect(screen.getByText(/neutral \(50\)/)).toBeTruthy();
-        expect(screen.getByText(/fixed bonus of 12 points/)).toBeTruthy();
-        fireEvent.change(screen.getByLabelText("Who is moving"), { target: { value: "family" } });
-        expect(screen.getByText("Lifestyle term: engine family term.")).toBeTruthy();
-    });
-
-    it("uses the engine's default priority when the backend changes it", async () => {
-        const fetch = mockFetch({
-            "/recommend/options": () => ({ ...options, default_priority: "affordable" }),
-            "/recommend": () => recommendation,
-        });
-        renderAt("/find");
-        fireEvent.click(await screen.findByRole("button", { name: "Under ₹15k" }));
-        expect((screen.getByLabelText(/Lower rent/) as HTMLInputElement).checked).toBe(true);
-        fireEvent.click(screen.getByRole("button", { name: "Show matches" }));
-        await screen.findByRole("link", { name: "Alpha" });
-        const post = fetch.mock.calls.find(([url, init]) => String(url).endsWith("/recommend") && init?.method === "POST");
-        expect(JSON.parse(String(post?.[1]?.body)).priority).toBe("affordable");
+        renderAt("/find?min=15000&max=25000&priority=affordable&work=electronic_city");
+        await screen.findByRole("heading", { name: "Alpha" });
+        expect(posted(fetch)).toMatchObject({ priorities: ["affordable"], destination_text: "electronic_city" });
     });
 
     it("explains an empty result instead of showing nothing", async () => {
@@ -243,23 +270,19 @@ describe("Find", () => {
             "/recommend": () => ({ ...recommendation, items: [], total: 0, candidates: 0 }),
         });
         renderAt("/find?min=0&max=5000");
-        expect(await screen.findByText("No locality matched this budget")).toBeTruthy();
-        expect(screen.getByText(/Below ₹60,000 the engine skips localities with fewer than 5 listings/)).toBeTruthy();
+        expect(await screen.findByText("No neighbourhood matched this budget.")).toBeTruthy();
+        expect(screen.getByText(/enough listings for a dependable rent/)).toBeTruthy();
     });
 
     it("starts NivBot from this search, so the first question refers to its ranking", async () => {
         Element.prototype.scrollIntoView = vi.fn();
-        const two = {
-            ...recommendation,
-            items: [recommendation.items[0]!, { ...recommendation.items[0]!, locality: "Beta", rank: 2 }],
-        };
         const fetch = mockFetch({
             "/recommend/options": () => options,
-            "/recommend": () => two,
+            "/recommend": () => v3,
             "/nivbot/chat": () => chat({ intent: "ranking_explanation" }),
         });
-        renderAt("/find?min=10000&max=25000&who=student&work=electronic_city");
-        expect(await screen.findByRole("link", { name: "Beta" })).toBeTruthy();
+        renderAt("/find?min=10000&max=25000&who=student&p=affordable");
+        expect(await screen.findByRole("heading", { name: "Beta" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Ask NivBot" }));
         fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Why is the first one top?" } });
         fireEvent.click(screen.getByRole("button", { name: "Ask" }));
@@ -273,22 +296,104 @@ describe("Find", () => {
             budget_min: 10000,
             budget_max: 25000,
             lifestyle: "student",
-            priority: "choices", // what the API ranks by when no priority is sent
-            work_area: "electronic city",
+            priorities: ["affordable"],
+            destination_id: null,
             ranked: ["Alpha", "Beta"],
         });
     });
 });
 
+describe("Journey", () => {
+    it("lets keyboard users pick a suggested place, distinguishing places that share a name", async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const results = [
+            { id: "osm:college/1", name: "Christ University", place_type: "College", area: "Koramangala", lat: 12.93, lon: 77.6, source: "OpenStreetMap" },
+            { id: "osm:college/2", name: "Christ University", place_type: "College", area: "Yeshwanthpur", lat: 13.03, lon: 77.53, source: "OpenStreetMap" },
+        ];
+        const fetch = mockFetch({
+            "/places/search": () => ({ query: "christ", results, geocoder_available: true }),
+            "/recommend/options": () => options,
+            "/recommend": () => v3,
+        });
+        renderAt("/find");
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Under ₹15k" }));
+        const input = await screen.findByRole("combobox");
+        fireEvent.change(input, { target: { value: "christ" } });
+        const listbox = await screen.findByRole("listbox", { name: "Suggested places" });
+        expect(within(listbox).getByText(/near Koramangala/)).toBeTruthy();
+        expect(within(listbox).getByText(/near Yeshwanthpur/)).toBeTruthy();
+        fireEvent.keyDown(input, { key: "ArrowDown" });
+        fireEvent.keyDown(input, { key: "ArrowDown" });
+        fireEvent.keyDown(input, { key: "Enter" });
+        fireEvent.click(within(await screen.findByRole("group", { name: "Priorities, choose up to two" })).getByRole("button", { name: "Near your work area" }));
+        fireEvent.click(within(document.getElementById("ch-priorities")!).getByRole("button", { name: "Continue" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Family" }));
+        await screen.findByRole("heading", { name: "Alpha" }, { timeout: 3000 });
+        expect(posted(fetch)).toMatchObject({ destination_id: "osm:college/2", destination_text: "Christ University", priorities: ["commute"] });
+    }, 10000);
+
+    it("asks OpenStreetMap only when the user requests it, and continues when it fails", async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const fetch = mockFetch({
+            "/places/search": () => ({ query: "x", results: [], geocoder_available: true }),
+            "/places/geocode": () => new Response("{}", { status: 503 }),
+        });
+        renderAt("/find");
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Under ₹15k" }));
+        fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Acme Towers" } });
+        await new Promise((r) => setTimeout(r, 300));
+        expect(fetch.mock.calls.some(([url]) => String(url).includes("/places/geocode"))).toBe(false);
+        fireEvent.click(screen.getByRole("button", { name: /Search OpenStreetMap for “Acme Towers”/ }));
+        expect(await screen.findByText(/Place search is unavailable right now. You can continue without it./)).toBeTruthy();
+        expect(fetch.mock.calls.filter(([url]) => String(url).includes("/places/geocode"))).toHaveLength(1);
+        fireEvent.click(screen.getByRole("button", { name: "Continue with what I typed" }));
+        expect(await screen.findByRole("group", { name: "Priorities, choose up to two" })).toBeTruthy();
+    });
+});
+
 describe("Locality", () => {
-    it("shows reasons for missing amenity values and the score breakdown", async () => {
-        mockFetch({ "/localities/": () => detail({ name: "Alpha" }) });
+    const unavailable = {
+        locality: "Alpha",
+        available: false,
+        unavailable_reason: "NIVAAS has no verified map location for this locality.",
+        anchor: null,
+        anchor_origin: null,
+        radius_m: 1000,
+        categories: [],
+        amenity_measured: false,
+        source: "OpenStreetMap",
+        attribution: "© OpenStreetMap contributors",
+        note: "",
+    };
+
+    it("leads with the locality, says why the map is empty, and keeps the score behind Data and methods", async () => {
+        mockFetch({
+            "/localities/Alpha/amenities": () => ({ ...unavailable }),
+            "/localities/alpha/amenities": () => ({ ...unavailable }),
+            "/localities/": () =>
+                detail({
+                    name: "Alpha",
+                    amenity_measured: true,
+                    highlights: [food],
+                    amenity_facts: [
+                        { category: "food", title: "Food", fact: "40 restaurants and cafés mapped within 1 km", measured: true, label: "Food options nearby" },
+                        { category: "gyms", title: "Gyms", fact: null, measured: false, label: null },
+                    ],
+                }),
+            "/data/freshness": () => ({ sources: [] }),
+        });
         renderAt("/locality/alpha");
-        expect(await screen.findByRole("heading", { name: "Alpha" })).toBeTruthy();
-        expect(screen.getByText("1.2 km")).toBeTruthy();
-        expect(screen.getByText(/Not available: the latest OpenStreetMap refresh/)).toBeTruthy();
-        expect(screen.getByText(/family score is currently a copy/)).toBeTruthy();
-        expect(screen.getByText(/weighted sum of 5 locality scores/)).toBeTruthy();
+        expect(await screen.findByRole("heading", { level: 1, name: "Alpha" })).toBeTruthy();
+        expect(await screen.findByText(/NIVAAS has no verified map location/)).toBeTruthy();
+        expect(screen.getByText(/This does not mean the area has no amenities/)).toBeTruthy();
+        expect(screen.getByText("Not yet mapped")).toBeTruthy();
+        const methods = screen.getByText("Data and methods").closest("details")!;
+        expect(methods.open).toBe(false);
+        expect(within(methods).getByText(/fixed weighted sum of scores derived from the listing sample/)).toBeTruthy();
+        expect(within(methods).getByText(/family score is currently a copy/)).toBeTruthy();
+        expect(within(methods).getByText("1.2 km")).toBeTruthy();
     });
 
     it("builds the expanded-weight note from the backend's expansion", async () => {
@@ -312,7 +417,7 @@ describe("Locality", () => {
 });
 
 describe("Compare", () => {
-    it("omits rows no locality has and lists names that were not found", async () => {
+    it("compares practical figures, says “Not yet mapped” instead of zero, and lists names not found", async () => {
         const noAccess = detail({ name: "Beta" }).accessibility.map((a) => ({
             ...a,
             value: null,
@@ -320,21 +425,23 @@ describe("Compare", () => {
             reason: "no verified OpenStreetMap location for this locality name",
         }));
         mockFetch({
-            "/localities/Alpha": () => detail({ name: "Alpha" }),
-            "/localities/Beta": () => detail({ name: "Beta", accessibility: noAccess }),
+            "/localities/Alpha": () => detail({ name: "Alpha", avg_rent: 25000 }),
+            "/localities/Beta": () => detail({ name: "Beta", avg_rent: 18000, accessibility: noAccess, amenity_measured: false }),
             "/localities/Nowhere": () => new Response("{}", { status: 404 }),
             "/localities": () => list([]),
         });
         renderAt("/compare?l=Alpha&l=Beta&l=Nowhere");
         expect(await screen.findByRole("link", { name: "Beta" })).toBeTruthy();
         expect(screen.getByText("Not found: Nowhere.")).toBeTruthy();
-        // Alpha has a metro value, so the row stays. Beta has no accessibility data at all, for one
-        // reason, which is stated once under the table rather than in every cell.
-        expect(screen.getByText("Nearest mapped metro station")).toBeTruthy();
-        expect(screen.getAllByText(/no verified OpenStreetMap location/)).toHaveLength(1);
-        expect(screen.getByText(/^Beta has no accessibility data:/)).toBeTruthy();
-        expect(screen.getByText("currently equal to listing inventory")).toBeTruthy();
-        // Gyms are missing for both, so that row is left out.
-        expect(screen.queryByText("Mapped gyms within 1 km")).toBeNull();
+        const metroRow = screen.getByText("Nearest metro station").closest("tr")!;
+        expect(within(metroRow).getByText("1.2 km")).toBeTruthy();
+        expect(within(metroRow).getByText("Not yet mapped")).toBeTruthy();
+        expect(within(metroRow).queryByText("0")).toBeNull();
+        expect(screen.getByText("Typical asking rent is ₹7,000 a month lower in Beta than in Alpha.")).toBeTruthy();
+        expect(screen.getByText(/Beta has not been mapped yet/)).toBeTruthy();
+        // Scores are not the primary comparison.
+        const table = screen.getByRole("table");
+        expect(within(table).queryByText(/score/i)).toBeNull();
+        expect(within(table).queryByText(/Listings/)).toBeNull();
     });
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AnswerBody, Sources } from "@/components/nivbot/AnswerBody";
 import { followUps, starterQuestions } from "@/components/nivbot/suggestions";
-import { ApiError, askNivBot, type NivBotEvidence, type NivBotState } from "@/lib/api";
+import { ApiError, askNivBot, type NivBotEvidence, type NivBotPresentation, type NivBotState } from "@/lib/api";
 import { fallbackNote } from "@/lib/format";
 
 type Message =
@@ -11,6 +11,7 @@ type Message =
           role: "bot";
           text: string;
           citations: NivBotEvidence[];
+          presentation: NivBotPresentation | null;
           suggestions: string[];
           grounded: boolean;
           unavailable: string[];
@@ -98,6 +99,7 @@ export function NivBot({
                     role: "bot",
                     text: response.answer,
                     citations: response.citations,
+                    presentation: response.presentation ?? null,
                     suggestions: followUps(response),
                     grounded: response.grounded,
                     unavailable: response.unavailable,
@@ -173,7 +175,7 @@ export function NivBot({
                                     </p>
                                 ) : m.role === "bot" ? (
                                     <div className="text-body-sm leading-relaxed text-text-secondary">
-                                        <AnswerBody text={m.text} citations={m.citations} />
+                                        <AnswerBody text={m.text} citations={m.citations} presentation={m.presentation} />
                                         <Sources citations={m.citations} />
                                         <AnswerStatus
                                             grounded={m.grounded}

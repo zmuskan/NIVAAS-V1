@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel
 
 
@@ -28,11 +30,23 @@ class LocalityRecommendationResponse(BaseModel):
     match_reason: str
     affordability_score: float
     commute_bonus: float
+    # Additive (v3)
+    multi_priorities: list[str] = []
+    max_priorities: int = 1
+    match_labels: list[dict[str, Any]] = []
+    lifestyle_labels: dict[str, dict[str, str]] = {}
     similarity_score: float
     rank: int | None = None
     platform_score: float | None = None  # the locality's stored final_score feature
     uncapped_score: float | None = None
     score_components: list[ScoreComponent] = []
+    # Additive (v3): consumer presentation, computed by the engine, never by the client.
+    match_label: str | None = None             # Strong match | Good match | Worth a look
+    explanation: str | None = None             # one sentence from the same numbers as the score
+    lifestyle_highlights: list[dict[str, Any]] = []   # amenity_profile.Highlight
+    amenity_measured: bool = False
+    distance_km: float | None = None           # straight line from a located destination
+    priority_fits: dict[str, float | None] = {}
 
 
 class LocalityRecommendationListResponse(BaseModel):
@@ -41,6 +55,9 @@ class LocalityRecommendationListResponse(BaseModel):
     candidates: int | None = None  # localities that passed the budget and inventory filters
     work_area_group: str | None = None
     not_considered: list[str] = []
+    # Additive (v3)
+    destination: dict[str, Any] | None = None   # places.Destination: id, text, name, state, note, ...
+    priorities: list[str] | None = None
 
 
 class WorkArea(BaseModel):
@@ -67,3 +84,8 @@ class RecommendationOptions(BaseModel):
     min_listings: int              # localities with fewer listings are skipped ...
     min_listings_budget_cap: float  # ... when the budget ceiling is below this
     commute_bonus: float
+    # Additive (v3)
+    multi_priorities: list[str] = []
+    max_priorities: int = 1
+    match_labels: list[dict[str, Any]] = []
+    lifestyle_labels: dict[str, dict[str, str]] = {}

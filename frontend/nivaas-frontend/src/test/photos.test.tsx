@@ -5,10 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { PHOTOS } from "@/components/PhotoBackdrop";
 import ComparePage from "@/pages/ComparePage";
-import ExplorePage from "@/pages/ExplorePage";
 import FindPage from "@/pages/FindPage";
 import LandingPage from "@/pages/LandingPage";
-import LocalityPage from "@/pages/LocalityPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import { mockFetch } from "@/test/fixtures";
 
@@ -35,14 +33,23 @@ function backdropSrc(): string | null {
 }
 
 describe("photographs", () => {
-    it.each([
-        ["/find", <FindPage />, PHOTOS.towers],
-        ["/explore", <ExplorePage />, PHOTOS.avenue],
-        ["/compare", <ComparePage />, PHOTOS.metro],
-        ["/locality/alpha", <LocalityPage />, PHOTOS.courtyard],
-    ])("%s has its photograph behind the page header", (path, element, photo) => {
-        renderAt(path, element);
-        expect(backdropSrc()).toBe(photo);
+    it("/compare has its photograph behind the page header", () => {
+        renderAt("/compare", <ComparePage />);
+        expect(backdropSrc()).toBe(PHOTOS.metro);
+    });
+
+    it("the journey opens on a full-screen photograph, decorative only", () => {
+        const { container } = renderAt("/find", <FindPage />);
+        const img = container.querySelector("section[aria-label='Introduction'] img");
+        expect(img?.getAttribute("src")).toBe(PHOTOS.metro);
+        expect(img?.getAttribute("alt")).toBe("");
+    });
+
+    it("the landing restores the original title card, then the five-question promise", async () => {
+        renderAt("/", <LandingPage />);
+        expect(screen.getByText("Find where you belong")).toBeTruthy();
+        expect(await screen.findByRole("link", { name: "Begin Journey" }, { timeout: 4000 })).toBeTruthy();
+        expect(screen.getByText("Five questions.")).toBeTruthy();
     });
 
     it("the not-found page keeps the photographic header", () => {

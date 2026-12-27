@@ -1,17 +1,22 @@
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
 
 import { AccessibilityTable } from "@/components/AccessibilityTable";
-import { AreaMap } from "@/components/AreaMap";
+import { AmenityMap } from "@/components/AmenityMap";
 import { CompareBar } from "@/components/CompareSelection";
-import { useCompareSelection } from "@/lib/useCompareSelection";
-import { PageLayout } from "@/components/PageLayout";
+import { DataFreshness } from "@/components/DataFreshness";
+import { EASE } from "@/components/journey/Chapter";
+import { HighlightList, NOT_MAPPED } from "@/components/LocalityCard";
 import { ScoreBar } from "@/components/ScoreBar";
+import { SiteHeader } from "@/components/SiteHeader";
 import { ErrorMessage, Loading } from "@/components/Status";
 import { NivBot } from "@/components/nivbot/NivBot";
 import { getLocality, type LocalityDetail } from "@/lib/api";
-import { count, inr, score, SCORE_LABELS } from "@/lib/format";
+import { inr, score, SCORE_LABELS } from "@/lib/format";
+import { ILLUSTRATIVE, photoFor } from "@/lib/photos";
 import { useApi } from "@/lib/useApi";
+import { useCompareSelection } from "@/lib/useCompareSelection";
 import NotFoundPage from "@/pages/NotFoundPage";
 
 export default function LocalityPage() {
@@ -21,118 +26,170 @@ export default function LocalityPage() {
     if (locality.error?.status === 404) return <NotFoundPage what="locality" />;
 
     return (
-        <PageLayout photo="courtyard" aside={locality.data && <NivBot locality={locality.data.name} contextKey={locality.data.name} />}>
-            <Link to="/explore" className="text-body-sm text-text-secondary hover:text-text-primary">
-                ← All localities
-            </Link>
-            {locality.loading && <Loading label="Loading locality" />}
-            {locality.error && <ErrorMessage error={locality.error} onRetry={locality.retry} />}
+        <div className="relative min-h-screen bg-ink text-text-primary">
+            <SiteHeader />
+            {locality.loading && !locality.data && (
+                <div className="mx-auto max-w-6xl px-5">
+                    <Loading label="Loading locality" />
+                </div>
+            )}
+            {locality.error && (
+                <div className="mx-auto max-w-6xl px-5">
+                    <ErrorMessage error={locality.error} onRetry={locality.retry} />
+                </div>
+            )}
             {locality.data && <LocalityView locality={locality.data} />}
-        </PageLayout>
+            {locality.data && <NivBot locality={locality.data.name} contextKey={locality.data.name} />}
+        </div>
     );
 }
 
 function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
     return (
-        <section className="border-t border-line-dark pt-8">
-            <h2 className="text-display-sm text-[1.5rem] text-text-primary">{title}</h2>
+        <section className="border-t border-line-dark pt-10">
+            <h2 className="text-[1.75rem] text-text-primary">{title}</h2>
             {note && <div className="mt-2 max-w-3xl text-body-sm text-text-secondary">{note}</div>}
             <div className="mt-6">{children}</div>
         </section>
     );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string | undefined }) {
-    return (
-        <div>
-            <dt className="text-caption font-normal text-text-tertiary">{label}</dt>
-            <dd className="mt-1 font-mono text-display-sm text-[1.5rem] text-text-primary">{value}</dd>
-            {hint && <dd className="mt-0.5 text-caption font-normal text-text-tertiary">{hint}</dd>}
-        </div>
-    );
-}
-
 function LocalityView({ locality: l }: { locality: LocalityDetail }) {
     const selection = useCompareSelection();
     const selected = selection.has(l.name);
-    const asOf = l.accessibility.find((a) => a.as_of)?.as_of;
+    const reduce = useReducedMotion();
+    const measured = l.amenity_measured ?? l.accessibility.some((a) => a.value !== null);
+    const facts = l.amenity_facts ?? [];
 
     return (
-        <article className="mt-6 space-y-12">
-            <header className="flex flex-wrap items-end justify-between gap-6">
-                <div>
-                    <h1 className="text-display-md text-text-primary sm:text-display-lg">{l.name}</h1>
-                    <p className="mt-3 text-body text-text-secondary">
-                        NIVAAS score <span className="font-mono text-text-primary">{score(l.final_score)}</span> / 100
-                        {l.final_rank && (
-                            <>
-                                {" "}
-                                · rank <span className="font-mono text-text-primary">#{l.final_rank}</span> of{" "}
-                                {l.rank_total}
-                            </>
-                        )}
+        <article>
+            <div className="relative h-[55vh] min-h-[22rem] overflow-hidden">
+                <motion.img
+                    initial={reduce ? false : { scale: 1.12, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ duration: 1.8, ease: EASE }}
+                    src={photoFor(l.name)}
+                    alt=""
+                    title={ILLUSTRATIVE}
+                    className="h-full w-full object-cover"
+                />
+                <div className="veil absolute inset-0" />
+                <div className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-5 pb-10">
+                    <Link to="/explore" className="track-wide text-[0.6rem] text-text-secondary hover:text-text-primary">
+                        ← All neighbourhoods
+                    </Link>
+                    <h1 className="mt-4 text-5xl text-text-primary sm:text-7xl">{l.name}</h1>
+                    <p className="mt-4 text-body text-text-secondary">
+                        Typical asking rent <span className="text-text-primary">{inr(l.avg_rent)}</span> a month
+                        {l.min_rent !== null && l.max_rent !== null && ` · listed from ${inr(l.min_rent)} to ${inr(l.max_rent)}`}
                     </p>
+                    <span className="mt-3 block text-[0.65rem] text-text-tertiary">Illustrative photograph, not of this locality</span>
                 </div>
-                <button
-                    onClick={() => selection.toggle(l.name)}
-                    disabled={!selected && selection.full}
-                    aria-pressed={selected}
-                    className="btn-secondary"
-                >
-                    {selected ? "Added to comparison" : "Add to comparison"}
-                </button>
-            </header>
+            </div>
 
-            <Section
-                title="Rent and listings"
-                note={
-                    !l.reliable_sample &&
-                    `Based on ${l.listing_count ?? 0} ${l.listing_count === 1 ? "listing" : "listings"}: treat these figures as indicative only.`
-                }
-            >
-                <dl className="grid grid-cols-2 gap-6 md:grid-cols-4">
-                    <Stat label="Average rent" value={inr(l.avg_rent)} hint="per month, all listing types" />
-                    <Stat label="Median rent" value={inr(l.median_rent)} />
-                    <Stat label="Rent range" value={`${inr(l.min_rent)}–${inr(l.max_rent)}`} />
-                    <Stat
-                        label="Listings"
-                        value={count(l.listing_count)}
-                        hint={l.property_count !== null ? `${count(l.property_count)} properties` : undefined}
-                    />
-                </dl>
-            </Section>
-
-            <Section
-                title="How the NIVAAS score is built"
-                note={`The score is a fixed weighted sum of ${l.final_score_components.length} locality scores derived from the listing sample. It is the platform term in the recommendation engine. Amenities and travel time are not part of it.`}
-            >
-                <ScoreTable locality={l} />
-            </Section>
-
-            <Section
-                title="Amenities and transport"
-                note={
-                    <>
-                        Counts of places mapped in OpenStreetMap around the locality's reference point, and straight-line
-                        distances, not walking distances. Mapping completeness varies, so a low count can mean an area is
-                        under-mapped. These figures are context and do not affect the score or recommendations
-                        {asOf ? `. Data as of ${asOf}.` : "."}
-                    </>
-                }
-            >
-                <AccessibilityTable features={l.accessibility} />
-                {l.location && (
-                    <div className="mt-8">
-                        <AreaMap lat={l.location.lat} lon={l.location.lon} name={l.name} />
-                        <p className="mt-2 text-caption font-normal text-text-tertiary">
-                            Reference point: OpenStreetMap match “{l.location.matched_name}” ({l.location.confidence}{" "}
-                            confidence). Circles show the 1 km and 2 km radii. This is a point, not a boundary.
-                        </p>
+            <div className="mx-auto max-w-6xl space-y-14 px-5 pb-28 pt-10">
+                <div className="grid gap-10 md:grid-cols-[1fr_auto]">
+                    <div>
+                        <p className="track-wide text-[0.6rem] text-brass-300">At a glance</p>
+                        <div className="mt-4">
+                            <HighlightList highlights={l.highlights ?? []} measured={measured} />
+                        </div>
+                        {!l.reliable_sample && (
+                            <p className="mt-4 text-body-sm text-brass-300">
+                                The rent estimate rests on a small sample of listings: treat it as indicative.
+                            </p>
+                        )}
                     </div>
-                )}
-            </Section>
+                    <div className="flex flex-col items-start gap-3">
+                        <button
+                            onClick={() => selection.toggle(l.name)}
+                            disabled={!selected && selection.full}
+                            aria-pressed={selected}
+                            className="btn-secondary"
+                        >
+                            {selected ? "Added to comparison" : "Add to comparison"}
+                        </button>
+                    </div>
+                </div>
+
+                <Section
+                    title="On the map"
+                    note="Real places mapped in OpenStreetMap around the locality's reference point. Distances are straight-line, not walking or travel distance."
+                >
+                    <AmenityMap name={l.name} />
+                    {l.location && (
+                        <p className="mt-4 text-caption font-normal text-text-tertiary">
+                            Reference point: OpenStreetMap match “{l.location.matched_name}” ({l.location.confidence} confidence
+                            {l.location_verified_at ? `, verified ${l.location_verified_at}` : ""}). It is a point, not a boundary.
+                        </p>
+                    )}
+                </Section>
+
+                <Section title="What's nearby" note="Mapped OpenStreetMap places, not necessarily every facility that exists.">
+                    {!measured ? (
+                        <p className="text-body-sm text-text-tertiary">{NOT_MAPPED}</p>
+                    ) : (
+                        <dl className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                            {facts.map((f) => (
+                                <div key={f.category} className="rounded-2xl border border-line-dark bg-ink-raised/60 p-5">
+                                    <dt className="track-wide text-[0.55rem] text-text-tertiary">{f.title}</dt>
+                                    <dd className="mt-2 text-body-sm text-text-primary">{f.fact ?? "Not yet mapped"}</dd>
+                                    {f.label && <dd className="mt-2 text-caption font-normal text-signal-300">{f.label}</dd>}
+                                </div>
+                            ))}
+                        </dl>
+                    )}
+                </Section>
+
+                <Section title="Rent">
+                    <dl className="grid grid-cols-2 gap-6 md:grid-cols-3">
+                        <Stat label="Typical (average) asking rent" value={inr(l.avg_rent)} />
+                        <Stat label="Median asking rent" value={inr(l.median_rent)} />
+                        <Stat label="Listed range" value={`${inr(l.min_rent)}–${inr(l.max_rent)}`} />
+                    </dl>
+                    <p className="mt-4 text-caption font-normal text-text-tertiary">
+                        Asking rents of listings in the NIVAAS sample, all home sizes together; they may have changed since collection.
+                    </p>
+                </Section>
+
+                <Section title="Data freshness and coverage">
+                    <DataFreshness amenitiesAsOf={l.amenities_as_of ?? null} measured={measured} scoresAsOf={l.features_computed_at} />
+                </Section>
+
+                <details className="rounded-2xl border border-line-dark bg-ink-raised/60 p-6">
+                    <summary className="cursor-pointer text-body text-text-primary">Data and methods</summary>
+                    <div className="mt-6 space-y-10">
+                        <div>
+                            <h3 className="font-sans text-body font-medium text-text-primary">The NIVAAS locality score</h3>
+                            <p className="mt-2 max-w-3xl text-body-sm text-text-secondary">
+                                {score(l.final_score)} / 100{l.final_rank ? `, rank #${l.final_rank} of ${l.rank_total}` : ""}. A fixed
+                                weighted sum of scores derived from the listing sample, used as one term of the recommendation
+                                engine. It is not a measure of neighbourhood quality; amenities and travel time are not part of it.
+                            </p>
+                            <div className="mt-4">
+                                <ScoreTable locality={l} />
+                            </div>
+                        </div>
+                        <div>
+                            <h3 className="font-sans text-body font-medium text-text-primary">Accessibility measurements</h3>
+                            <div className="mt-4">
+                                <AccessibilityTable features={l.accessibility} />
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </div>
             <CompareBar selection={selection} />
         </article>
+    );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+    return (
+        <div>
+            <dt className="text-caption font-normal text-text-tertiary">{label}</dt>
+            <dd className="mt-1 text-[1.5rem] font-light text-text-primary">{value}</dd>
+        </div>
     );
 }
 

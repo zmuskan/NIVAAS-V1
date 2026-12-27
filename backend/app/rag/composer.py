@@ -410,9 +410,13 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
             if cov:
                 lines.append(f"Coverage: {cov.display}{_c(cov)}.")
         lines.extend(_constraint_lines(ev))
+        why = ev.find(ranked[0].locality, "engine_explanation") if ranked else None
+        if why:
+            lines.append(f"Why {why.locality} is first: {why.display}{_c(why)}.")
         breakdown = ev.find(ranked[0].locality, "engine_breakdown") if ranked else None
         if breakdown:
-            lines.append(f"Why {breakdown.locality} is first: {breakdown.display}{_c(breakdown)}.")
+            lines.append(f"{'Its match score' if why else f'Why {breakdown.locality} is first'}: "
+                         f"{breakdown.display}{_c(breakdown)}.")
         lines.extend(_bhk_lines(ev, pq, ranking_note=True))
         if ranked and getattr(pq, "work_area_source", None) == "near" and inputs and "not one of" not in inputs.display:
             ignored_ = ev.find(None, "engine_not_considered")
@@ -471,6 +475,38 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
 
     if intent == "ranking_explanation":
         engine_explained = [loc for loc in localities[:2] if ev.find(loc, "engine_breakdown")]
+        if engine_explained and any(ev.find(loc, "engine_explanation") for loc in engine_explained):
+            # A questionnaire search: the engine's own reason leads; its arithmetic comes last
+            # (the concise view leaves it to the full answer).
+            inputs = ev.find(None, "engine_inputs")
+            for loc in engine_explained:
+                rank, why = ev.find(loc, "engine_rank"), ev.find(loc, "engine_explanation")
+                position = rank.display.split(" ", 1)[0]
+                if why:
+                    lines.append(f"{position} {loc} in your results{_c(rank)}: {why.display}{_c(why)}.")
+                else:
+                    lines.append(f"{rank.display}{_c(rank)}.")
+            lines.append(f"Your search: {inputs.display}{_c(inputs)}.")
+            for loc in engine_explained:
+                measured = _access_sentence(ev, loc, prefix=f"Mapped near {loc}: ")
+                if measured:
+                    lines.append(measured)
+            for loc in engine_explained:
+                stored, city = ev.find(loc, "final_score"), ev.find(loc, "final_rank")
+                if stored and city:
+                    lines.append(f"The match score is personalised to your search; {loc}'s stored NIVAAS score, "
+                                 f"the same for everyone, is {stored.display}{_c(stored)}, city rank "
+                                 f"{city.display}{_c(city)}.")
+            caveat = _access_caveat(ev)
+            if caveat:
+                lines.append(caveat)
+            note = _sample_warning(ev, engine_explained)
+            if note:
+                lines.append(note)
+            for loc in engine_explained:
+                bd = ev.find(loc, "engine_breakdown")
+                lines.append(f"How {loc}'s match score was built: {bd.display}{_c(bd)}.")
+            return "\n".join(lines)
         if engine_explained:
             inputs = ev.find(None, "engine_inputs")
             lines.append(f"In your recommendation results ({inputs.display}){_c(inputs)}:")

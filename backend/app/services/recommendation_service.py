@@ -15,8 +15,27 @@ match score = 0.25 x platform score (final_score)
             + 5 x cosine similarity of the locality's profile vector to an
               ideal [100, 100, 100] (capped to 0..100 again)
 
-Accessibility features (metro, hospitals, parks, ...) are deliberately not
-inputs; see docs/06_URBAN_INTELLIGENCE.md for why.
+Accessibility features (metro, hospitals, parks, ...) are not inputs of the
+legacy single-``priority`` request; see docs/06_URBAN_INTELLIGENCE.md for why.
+
+Two-priority requests (``priorities``, additive, v3) change only the priority
+term, never its weight or any other term:
+
+    priority fit = mean(fit of each chosen priority), where
+      affordable              -> rent score (as before)
+      food | parks | essentials -> mean percentile, among measured localities, of the
+                                 priority's mapped-amenity features (amenity_profile);
+                                 neutral 50 when the locality is not measured
+      commute                 -> contributes nothing: the existing work-area bonus already
+                                 represents it, so commute + X uses X alone and
+                                 commute alone uses the neutral 50
+      choices | active | quiet -> as before (kept for compatibility)
+    no priority at all        -> neutral 50
+
+Destinations (additive): a resolved destination in a work-area group gets the
+existing bonus under the existing rule. A geocoded destination outside every
+group gets no bonus: its straight-line distance is reported, not scored
+(distance-based scoring is under review; docs/analysis/RANKING_SIMULATION.md).
 """
 
 from __future__ import annotations
@@ -25,6 +44,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from backend.app.repositories.recommendation_repository import RecommendationRepository
+from backend.app.services.amenity_profile import AMENITY_PRIORITIES, AMENITY_PRIORITY_NOUN, AmenityIndex
+from backend.app.services.anchors import Anchor, haversine_m
 from backend.app.services.landmarks import find_landmark
 from backend.app.schemas.locality_recommendation import (
     LocalityRecommendationListResponse,
@@ -64,6 +85,25 @@ NOT_CONSIDERED = [
 
 LIFESTYLES = ("student", "family", "couple", "professional", "young professional")
 PRIORITIES = ("affordable", "choices", "active", "quiet")
+# The two-priority questionnaire (v3). "commute" is represented by the work-area bonus.
+MULTI_PRIORITIES = ("affordable", "commute", "food", "parks", "essentials")
+MAX_PRIORITIES = 2
+
+# Consumer match labels on the capped match score (never shown as a number by default).
+MATCH_LABELS = ((85.0, "Strong match"), (70.0, "Good match"), (0.0, "Worth a look"))
+
+
+def not_considered_for(priorities: list[str]) -> list[str]:
+    """What a two-priority request leaves out: the amenities the user did not choose, and the rest."""
+    chosen = [AMENITY_PRIORITY_NOUN[p].split(" (")[0] for p in priorities if p in AMENITY_PRIORITIES]
+    amenity = ("Metro, bus, hospitals, schools, parks, groceries and other amenities" if not chosen else
+               "Mapped amenities other than " + _join(chosen))
+    return [
+        "Travel time or road distance to work (only the work-area group bonus)",
+        amenity,
+        "Safety, water supply, traffic, noise and air quality",
+        "Individual listing details such as BHK or furnishing",
+    ]
 
 
 def resolve_work_cluster(work: str) -> str | None:
@@ -142,6 +182,83 @@ def priority_fit(s: _Scores, priority: str) -> tuple[float, str]:
     return NEUTRAL, "no priority given (neutral 50)"
 
 
+def multi_priority_fit(s: _Scores, priorities: list[str], locality: str,
+                       amenities: AmenityIndex | None) -> tuple[float, str, dict[str, float | None]]:
+    """The priority term's input for a two-priority request (see the module docstring).
+
+    Returns (fit, detail, {priority: its own fit, None when unmeasured or commute})."""
+    parts: list[tuple[str, float, str]] = []
+    each: dict[str, float | None] = {}
+    for p in priorities:
+        if p == "commute":
+            each[p] = None
+            continue
+        if p in AMENITY_PRIORITIES:
+            fit = amenities.priority_fit(p, locality) if amenities else None
+            each[p] = fit
+            if fit is None:
+                parts.append((p, NEUTRAL, f"{AMENITY_PRIORITY_NOUN[p]} not yet mapped (neutral {NEUTRAL:g})"))
+            else:
+                parts.append((p, fit, f"{AMENITY_PRIORITY_NOUN[p]} percentile {fit:g}"))
+        else:
+            value, detail = priority_fit(s, p)
+            each[p] = round(value, 2)
+            parts.append((p, value, detail))
+    if not parts:
+        reason = ("work area only: the work-area bonus represents it" if priorities
+                  else "no priority given")
+        return NEUTRAL, f"{reason} (neutral {NEUTRAL:g})", each
+    fit = sum(v for _, v, _ in parts) / len(parts)
+    detail = parts[0][2] if len(parts) == 1 else "mean of " + " and ".join(d for _, _, d in parts)
+    return fit, detail, each
+
+
+def match_label(score: float) -> str:
+    return next(label for threshold, label in MATCH_LABELS if score >= threshold)
+
+
+def _inr(n: float) -> str:
+    return f"₹{int(round(n / 100.0)) * 100:,}"
+
+
+def _join(parts: list[str]) -> str:
+    if len(parts) == 1:
+        return parts[0]
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def explain(locality: str, avg_rent: float, min_budget: float, max_budget: float, s: _Scores, bonus: float,
+            cluster: str | None, priorities: list[str], fits: dict[str, float | None],
+            distance_m: float | None, destination_name: str | None) -> str:
+    """One plain sentence on why this locality matches, from the same numbers as the score."""
+    if min_budget <= avg_rent <= max_budget:
+        parts = [f"typical asking rent of about {_inr(avg_rent)} a month fits your budget"]
+    elif avg_rent < min_budget:
+        parts = [f"typical asking rent of about {_inr(avg_rent)} a month is below your range"]
+    else:
+        parts = [f"typical asking rent of about {_inr(avg_rent)} a month is above your range"]
+    if bonus and cluster:
+        parts.append(f"it is in the {WORK_CLUSTER_LABELS[cluster]} work-area group")
+    elif distance_m is not None and destination_name:
+        km = distance_m / 1000
+        parts.append(f"it is about {km:.1f} km from {destination_name} in a straight line")
+    for p in priorities:
+        if p == "affordable":
+            r = s.rent
+            parts.append("rent is lower than most localities NIVAAS scores" if r >= 70 else
+                         "rent is around the middle of the localities NIVAAS scores" if r >= 40 else
+                         "rent is higher than most localities NIVAAS scores")
+        elif p in AMENITY_PRIORITIES:
+            fit, noun = fits.get(p), AMENITY_PRIORITY_NOUN[p]
+            short = noun.split(" (")[0]
+            parts.append(f"{short} are not yet mapped here" if fit is None else
+                         f"it has more mapped {short} nearby than most localities" if fit >= 70 else
+                         f"it has about as many mapped {short} nearby as a typical locality" if fit >= 40 else
+                         f"it has fewer mapped {short} nearby than most localities")
+    text = _join(parts) + "."
+    return text[0].upper() + text[1:]
+
+
 def profile_vector(s: _Scores, lifestyle: str) -> list[float]:
     if lifestyle == "student":
         return [s.student, s.rent, s.inventory]
@@ -185,11 +302,21 @@ class RecommendationService:
         lifestyle: str,
         bhk: int | None,  # accepted for API compatibility; not used in scoring
         limit: int,
+        *,
+        priorities: list[str] | None = None,
+        destination: Any = None,            # places.Destination, already re-resolved by the server
+        amenities: AmenityIndex | None = None,
+        anchors: dict[str, Anchor] | None = None,
     ) -> LocalityRecommendationListResponse:
         lifestyle = (lifestyle or "").lower()
         priority = priority or ""
-        cluster = resolve_work_cluster(work)
+        if destination is not None:
+            cluster = destination.cluster if destination.state == "group_match" else None
+        else:
+            cluster = resolve_work_cluster(work)
         cluster_members = set(WORK_CLUSTERS[cluster]) if cluster else set()
+        point = (destination.lat, destination.lon) if destination is not None and destination.has_point else None
+        chosen = list(dict.fromkeys(priorities)) if priorities is not None else None
 
         scored: list[tuple[float, float, str, LocalityRecommendationResponse]] = []
         for row in self.repository.fetch_candidates(min_budget, max_budget):
@@ -202,8 +329,15 @@ class RecommendationService:
             s = _Scores.from_row(row)
             fit = budget_fit(avg_rent, min_budget, max_budget)
             life, life_detail = lifestyle_fit(s, lifestyle)
-            prio, prio_detail = priority_fit(s, priority)
+            if chosen is None:
+                prio, prio_detail = priority_fit(s, priority)
+                fits: dict[str, float | None] = {}
+            else:
+                prio, prio_detail, fits = multi_priority_fit(s, chosen, locality, amenities)
             bonus = COMMUTE_BONUS if locality in cluster_members else 0
+            anchor = anchors.get(locality) if anchors else None
+            distance_m = (haversine_m(point[0], point[1], anchor.lat, anchor.lon)
+                          if point is not None and anchor is not None else None)
 
             weighted = (s.final * WEIGHTS["platform"] + life * WEIGHTS["lifestyle"] + prio * WEIGHTS["priority"]
                         + fit * WEIGHTS["budget"] + s.inventory * WEIGHTS["inventory"])
@@ -258,6 +392,15 @@ class RecommendationService:
                 platform_score=round(s.final, 2),
                 uncapped_score=round(uncapped, 2),
                 score_components=components,
+                match_label=match_label(score),
+                explanation=explain(locality, avg_rent, min_budget, max_budget, s, bonus, cluster,
+                                    chosen if chosen is not None else ([priority] if priority else []),
+                                    fits, distance_m, destination.name if destination is not None else None),
+                lifestyle_highlights=([h.as_dict() for h in amenities.highlights(locality, lifestyle, chosen or [])]
+                                      if amenities else []),
+                amenity_measured=amenities.measured(locality) if amenities else False,
+                distance_km=round(distance_m / 1000, 1) if distance_m is not None else None,
+                priority_fits=fits,
             )
             scored.append((score, uncapped, locality, item))
 
@@ -274,5 +417,7 @@ class RecommendationService:
             total=len(items),
             candidates=len(scored),
             work_area_group=WORK_CLUSTER_LABELS.get(cluster) if cluster else None,
-            not_considered=NOT_CONSIDERED,
+            not_considered=NOT_CONSIDERED if chosen is None else not_considered_for(chosen),
+            destination=destination.as_dict(WORK_CLUSTER_LABELS) if destination is not None else None,
+            priorities=chosen,
         )

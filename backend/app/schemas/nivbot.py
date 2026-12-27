@@ -34,6 +34,10 @@ class ConversationState(BaseModel):
     excluded: List[Name] = Field(default_factory=list, max_length=10)
     # Requested BHK: listing-count evidence only, never a ranking input.
     bhk: Optional[int] = Field(default=None, ge=1, le=10)
+    # The questionnaire's request (additive): checked against known values in nlu.trusted_state.
+    priorities: List[Annotated[str, Field(max_length=20)]] = Field(default_factory=list, max_length=2)
+    destination_id: Optional[str] = Field(default=None, max_length=60)
+    destination_text: Optional[str] = Field(default=None, max_length=120)
 
 
 class NivBotRequest(BaseModel):
@@ -76,3 +80,5 @@ class NivBotResponse(BaseModel):
     state: ConversationState
     trace_id: str
     timings_ms: dict
+    # Additive (v3): rag/presentation.py; a reformatting of `answer`, never new content.
+    presentation: Optional[dict] = None

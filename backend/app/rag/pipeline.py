@@ -25,6 +25,8 @@ from typing import Any, Callable
 import psycopg
 from psycopg_pool import PoolTimeout
 
+from backend.app.services.amenity_profile import load_index
+from backend.app.services.anchors import load_anchors
 from backend.app.rag import access as A
 from backend.app.rag import evidence as E
 from backend.app.rag.composer import compose
@@ -108,10 +110,30 @@ class ChatOutput:
     planner: dict[str, Any] | None = None  # query-planner outcome (evaluation and tracing only)
 
 
+# Accessibility features behind each questionnaire amenity priority (amenity_profile.AMENITY_PRIORITIES).
+PRIORITY_ACCESS_FEATURES = {"food": ("restaurants_1km",), "parks": ("parks_1km",),
+                            "essentials": ("supermarkets_1km", "pharmacies_1km")}
+
+_PRIORITY_WORDS = {"affordable": "affordable rent", "commute": "near your work area", "food": "food options nearby",
+                   "parks": "parks and green spaces nearby", "essentials": "everyday essentials nearby"}
+
+
 def _engine_inputs_display(min_b: float, max_b: float, lifestyle: str, priority: str, work: str,
-                           assumed: bool) -> str:
+                           assumed: bool, priorities: list[str] | None = None, destination=None) -> str:
     cap = "no upper limit" if max_b >= NO_BUDGET_CAP else f"₹{max_b:,.0f}/month"
     budget = f"budget ₹{min_b:,.0f} to {cap}" + (" (assumed: median locality rent)" if assumed else "")
+    if priorities:
+        priority = " and ".join(_PRIORITY_WORDS.get(p, p) for p in priorities)
+    if destination is not None:
+        if destination.state == "group_match":
+            work_text = f"{destination.name} ({WORK_CLUSTER_LABELS[destination.cluster]} work-area group)"
+        elif destination.state == "geocoded":
+            work_text = (f"{destination.name} (located; straight-line distances are shown, but the ranking "
+                         "does not use distance)")
+        else:
+            work_text = f"\"{destination.text}\" (not located, so it does not change the ranking)"
+        return (f"{budget}; lifestyle: {lifestyle or 'not specified'}; priorities: {priority or 'not specified'}; "
+                f"work or study place: {work_text}")
     if work and resolve_work_cluster(work):
         group = WORK_CLUSTER_LABELS[resolve_work_cluster(work)]
         work_text = work if work.lower() == group.lower() else f"{work} ({group} work-area group)"
@@ -478,11 +500,18 @@ class NivBotPipeline:
                         bhk_rows = repo.bhk_counts([lid for _, lid in bhk_targets], pq.bhk)
                         sp["bhk_rows"] = len(bhk_rows)
                 asked = [a for a in pq.attributes if a in ACCESS_ATTRIBUTES]
-                if pq.intent == "recommendation" and asked and engine_items:
+                # The measured values behind the questionnaire's amenity priorities: the engine's
+                # percentile fits come from them, so the answer shows (and cites) them.
+                prio_features = [f for p in pq.priorities for f in PRIORITY_ACCESS_FEATURES.get(p, ())]
+                explaining = pq.intent == "ranking_explanation" and pq.after_recommendation
+                if engine_items and ((pq.intent == "recommendation" and (asked or prio_features))
+                                     or (explaining and prio_features)):
                     # Context only: accessibility never re-orders the engine's results.
                     with trace.span("retrieval.sql") as sp:
-                        engine_access_features = [A.RANK_FEATURE[a] for a in asked[:4]]
-                        top = [i.locality for i in engine_items[:min(pq.top_n, 5)]]
+                        engine_access_features = list(dict.fromkeys(
+                            [A.RANK_FEATURE[a] for a in asked[:4]] + prio_features))
+                        top = ([r.name for r in pq.localities[:2]] if explaining
+                               else [i.locality for i in engine_items[:min(pq.top_n, 5)]])
                         engine_access_ids = A.ids_for_names(conn, top)
                         engine_access = A.fetch_values(conn, list(engine_access_ids.values()), engine_access_features)
                         sp["access_rows"] = sum(len(v) for v in engine_access.values())
@@ -517,6 +546,8 @@ class NivBotPipeline:
                 if engine_inputs and E.add_engine_explanation(ev, engine_items, engine_inputs,
                                                               [p.name for p in ordered[:2]]):
                     plan["engine_explained"] = True
+                    for name, lid in engine_access_ids.items():
+                        A.add_values(ev, name, engine_access.get(lid, {}), engine_access_features)
                 elif len(ordered) >= 2:
                     E.add_comparison_facts(ev, ordered, stats, ["score"])
                 if ordered and not plan.get("engine_explained"):
@@ -720,8 +751,19 @@ class NivBotPipeline:
         else:
             limit = min(pq.start + page + len(pq.excluded), 1000)
         # BHK is deliberately not passed: it is evidence only (listing counts), never a ranking input.
+        # A questionnaire search (two priorities, a typed or picked destination) is re-run
+        # exactly as POST /recommend runs it, so NivBot explains the same ranking.
+        destination = None
+        if pq.priorities or pq.destination_id or pq.destination_text:
+            from backend.app.services.places import resolve_destination
+
+            if pq.destination_id or pq.destination_text:
+                destination = resolve_destination(conn, pq.destination_id, pq.destination_text or work or None)
         result = service.recommend(min_budget=min_b, max_budget=max_b, work=work, priority=priority,
-                                   lifestyle=lifestyle, bhk=None, limit=limit)
+                                   lifestyle=lifestyle, bhk=None, limit=limit,
+                                   priorities=list(pq.priorities) or None,
+                                   destination=destination,
+                                   amenities=load_index(conn), anchors=load_anchors(conn))
         items = list(result.items)
         # Exclusions remove localities from the engine's list; the order of the rest is the engine's.
         excluded = {r.name for r in pq.excluded}
@@ -732,7 +774,8 @@ class NivBotPipeline:
             items = [i for i in items if i.locality not in excluded]
         if pq.intent == "recommendation" and pq.start:
             items = items[pq.start:]
-        inputs = _engine_inputs_display(min_b, max_b, lifestyle, priority, work, assumed)
+        inputs = _engine_inputs_display(min_b, max_b, lifestyle, priority, work, assumed,
+                                        list(pq.priorities), destination)
         coverage = None
         if pq.intent == "recommendation":
             skipped = 0

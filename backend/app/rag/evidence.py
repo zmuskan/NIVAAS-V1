@@ -510,10 +510,15 @@ def add_engine_results(ev: EvidenceSet, items: list, inputs_display: str, limit:
             note = f"small sample: {item.listing_count} listings"
         ev.add("engine", "engine", item.locality, "engine_rank", f"engine rank #{rank}", float(rank),
                f"#{rank} {item.locality}: match score {item.final_score:.1f}, average rent "
-               f"{fmt(item.avg_rent, 'inr_month')}, {item.listing_count} listings"
-               + (f", highlights: {', '.join(item.highlights[:3])}" if item.highlights else ""),
+               f"{fmt(item.avg_rent, 'inr_month')}, {item.listing_count} listings",
+               # The legacy highlight tags ("Student Friendly", "Active Area", ...) are not
+               # evidence-backed descriptions of a locality, so NivBot does not repeat them.
                ENGINE_SOURCE, None, note)
     for item in items[:min(explain, limit)]:
+        # The engine's own one-sentence reason (v3), built from the same inputs as its score.
+        if getattr(item, "explanation", None):
+            ev.add("engine", "engine", item.locality, "engine_explanation", "why the engine matched it",
+                   None, item.explanation.rstrip("."), ENGINE_SOURCE)
         if item.score_components:
             ev.add("engine", "engine", item.locality, "engine_breakdown", "match score breakdown",
                    item.final_score, engine_breakdown(item), ENGINE_SOURCE)
@@ -642,6 +647,9 @@ def add_engine_explanation(ev: EvidenceSet, items: list, inputs_display: str, lo
         item = items[pos]
         ev.add("engine", "engine", item.locality, "engine_rank", f"engine rank #{pos + 1}", float(pos + 1),
                f"#{pos + 1} {item.locality}: match score {item.final_score:.1f}", ENGINE_SOURCE)
+        if getattr(item, "explanation", None):
+            ev.add("engine", "engine", item.locality, "engine_explanation", "why the engine matched it",
+                   None, item.explanation.rstrip("."), ENGINE_SOURCE)
         if item.score_components:
             ev.add("engine", "engine", item.locality, "engine_breakdown", "match score breakdown",
                    item.final_score, engine_breakdown(item), ENGINE_SOURCE)

@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 
-import type { NivBotEvidence } from "@/lib/api";
+import type { NivBotEvidence, NivBotPresentation, PresentationPart } from "@/lib/api";
 
 const MARKER = /(\[(?:E|K)\d+\])/g;
 
@@ -21,9 +21,77 @@ function Inline({ text, order }: { text: string; order: Map<string, number> }) {
     );
 }
 
+function Refs({ part, order }: { part: PresentationPart; order: Map<string, number> }) {
+    const ns = [...new Set(part.citations.map((id) => order.get(id)).filter((n): n is number => n !== undefined))];
+    if (!ns.length) return null;
+    return <sup className="ml-0.5 font-mono text-[0.65rem] text-signal-300">{ns.join(",")}</sup>;
+}
+
+/**
+ * The concise form: a one- or two-sentence answer, up to four bullets and a note. It is
+ * the server's reformatting of the same validated answer; the full text stays one click away.
+ */
+function Concise({
+    presentation: p,
+    text,
+    order,
+    citations,
+}: {
+    presentation: NivBotPresentation;
+    text: string;
+    order: Map<string, number>;
+    citations: NivBotEvidence[];
+}) {
+    const [full, setFull] = useState(false);
+    return (
+        <div className="space-y-2">
+            <p className="text-text-primary">
+                {p.summary.text}
+                <Refs part={p.summary} order={order} />
+            </p>
+            {p.bullets.length > 0 && (
+                <ul className="list-disc space-y-1 pl-4">
+                    {p.bullets.map((b, i) => (
+                        <li key={i}>
+                            {b.text}
+                            <Refs part={b} order={order} />
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {p.note && <p className="text-caption font-normal text-text-tertiary">{p.note.text}</p>}
+            {p.more > 0 && (
+                <button
+                    type="button"
+                    onClick={() => setFull((f) => !f)}
+                    aria-expanded={full}
+                    className="text-caption font-normal text-text-tertiary hover:text-text-primary"
+                >
+                    {full ? "Show less" : "Full answer"}
+                </button>
+            )}
+            {full && (
+                <div className="border-l border-line-dark pl-3">
+                    <AnswerBody text={text} citations={citations} />
+                </div>
+            )}
+        </div>
+    );
+}
+
 /** Answer text: paragraphs, "- " bullets and citation markers as numbered superscripts. */
-export function AnswerBody({ text, citations }: { text: string; citations: NivBotEvidence[] }) {
+export function AnswerBody({
+    text,
+    citations,
+    presentation,
+}: {
+    text: string;
+    citations: NivBotEvidence[];
+    presentation?: NivBotPresentation | null;
+}) {
     const order = new Map(citations.map((c, i) => [c.id, i + 1]));
+    if (presentation && presentation.summary.text)
+        return <Concise presentation={presentation} text={text} order={order} citations={citations} />;
     const blocks: { list: boolean; lines: string[] }[] = [];
     for (const raw of text.split("\n")) {
         const line = raw.trim();

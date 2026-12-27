@@ -14,6 +14,22 @@ AccessStatus = Literal["ok", "zero_in_source", "missing_anchor", "low_confidence
                        "ingestion_failed", "not_computed"]
 
 
+class Highlight(BaseModel):
+    """A measured amenity fact; ``label`` is the consumer label when the locality earns it."""
+
+    category: str
+    label: Optional[str]
+    fact: str
+
+
+class AmenityFact(BaseModel):
+    category: str
+    title: str
+    fact: Optional[str]      # None when not measured: "not yet mapped", never zero
+    measured: bool
+    label: Optional[str]
+
+
 class LocalitySummary(BaseModel):
     locality: str
     avg_rent: Optional[float]
@@ -28,6 +44,11 @@ class LocalitySummary(BaseModel):
     hospitals_2km: Optional[float]
     supermarkets_1km: Optional[float]
     parks_1km: Optional[float]
+    # Additive (v3)
+    amenity_measured: bool = False
+    lifestyle_labels: list[str] = []
+    highlights: list[Highlight] = []
+    has_anchor: bool = False
 
 
 class LocalityListResponse(BaseModel):
@@ -92,3 +113,42 @@ class LocalityDetail(BaseModel):
     accessibility: list[AccessFeature]
     location: Optional[LocalityLocation]
     features_computed_at: Optional[str]
+    # Additive (v3)
+    location_origin: Optional[Literal["database", "file"]] = None
+    location_verified_at: Optional[str] = None
+    amenity_measured: bool = False
+    amenities_as_of: Optional[str] = None
+    lifestyle_labels: list[str] = []
+    highlights: list[Highlight] = []
+    amenity_facts: list[AmenityFact] = []
+
+
+class AmenityItem(BaseModel):
+    name: Optional[str]      # None: mapped without a name
+    kind: str
+    lat: float
+    lon: float
+    distance_m: int          # straight line from the reference point
+    osm: Optional[str]
+
+
+class AmenityCategory(BaseModel):
+    key: str
+    label: str
+    noun: str
+    count_within_radius: int
+    items: list[AmenityItem]
+
+
+class NearbyAmenities(BaseModel):
+    locality: str
+    available: bool
+    unavailable_reason: Optional[str]
+    anchor: Optional[LocalityLocation]
+    anchor_origin: Optional[Literal["database", "file"]]
+    radius_m: int
+    categories: list[AmenityCategory]
+    amenity_measured: bool
+    source: str
+    attribution: str
+    note: str

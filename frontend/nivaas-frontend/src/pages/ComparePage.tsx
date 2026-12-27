@@ -6,10 +6,10 @@ import { PageLayout, PageTitle } from "@/components/PageLayout";
 import { Empty, ErrorMessage, Loading } from "@/components/Status";
 import { NivBot } from "@/components/nivbot/NivBot";
 import { ApiError, getLocalities, getLocality, isMeasured, type LocalityDetail } from "@/lib/api";
-import { accessValue, capitalise, count, inr, localityPath, NA, score, SCORE_LABELS } from "@/lib/format";
+import { count, distance, inr, localityPath, score } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 
-type Cell = { text: string; note?: string };
+type Cell = { text: string; note?: string | undefined };
 type Row = { label: string; hint?: string; cells: Cell[] };
 
 async function loadAll(names: string[], signal: AbortSignal) {
@@ -24,55 +24,86 @@ async function loadAll(names: string[], signal: AbortSignal) {
     return { found, missing };
 }
 
-/** The single reason a locality has no accessibility data at all, if there is one. */
-function blanketReason(l: LocalityDetail): string | null {
-    if (l.accessibility.length === 0 || l.accessibility.some((a) => isMeasured(a.status))) return null;
-    const reasons = new Set(l.accessibility.map((a) => a.reason ?? "not computed"));
-    return reasons.size === 1 ? ([...reasons][0] ?? null) : null;
+const NOT_YET = "Not yet mapped";
+
+/** A measured accessibility value, or null (never zero) when it was not measured. */
+function value(l: LocalityDetail, feature: string): number | null {
+    const f = l.accessibility.find((a) => a.feature === feature);
+    return f && isMeasured(f.status) ? f.value : null;
 }
+
+/** Practical rows only. Each amenity row reads "Not yet mapped" for an unmeasured locality, never 0. */
+const AMENITY_ROWS: { label: string; hint: string; feature: string; unit?: "m" }[] = [
+    { label: "Nearest metro station", hint: "straight line, not travel distance", feature: "nearest_metro_station_m", unit: "m" },
+    { label: "Bus stops", hint: "mapped within 500 m", feature: "bus_stops_500m" },
+    { label: "Food options", hint: "restaurants and cafés mapped within 1 km", feature: "restaurants_1km" },
+    { label: "Parks and green spaces", hint: "mapped within 1 km", feature: "parks_1km" },
+    { label: "Grocery stores", hint: "mapped within 1 km", feature: "supermarkets_1km" },
+    { label: "Pharmacies", hint: "mapped within 1 km", feature: "pharmacies_1km" },
+    { label: "Hospitals", hint: "mapped within 2 km", feature: "hospitals_2km" },
+    { label: "Clinics", hint: "mapped within 1 km", feature: "clinics_1km" },
+    { label: "Schools", hint: "mapped within 2 km", feature: "schools_2km" },
+    { label: "Colleges", hint: "mapped within 2 km", feature: "colleges_2km" },
+    { label: "Gyms", hint: "mapped within 1 km", feature: "gyms_1km" },
+];
 
 function buildRows(list: LocalityDetail[]): Row[] {
     const rows: Row[] = [
         {
-            label: "NIVAAS score",
-            hint: "0–100, with city rank",
-            cells: list.map((l) => ({ text: `${score(l.final_score)}  #${l.final_rank ?? NA}` })),
-        },
-        { label: "Average rent", cells: list.map((l) => ({ text: inr(l.avg_rent) })) },
-        { label: "Median rent", cells: list.map((l) => ({ text: inr(l.median_rent) })) },
-        { label: "Rent range", cells: list.map((l) => ({ text: `${inr(l.min_rent)}–${inr(l.max_rent)}` })) },
-        {
-            label: "Listings",
+            label: "Typical asking rent",
+            hint: "average, a month",
             cells: list.map((l) => ({
-                text: count(l.listing_count),
-                note: l.reliable_sample ? undefined : `fewer than ${l.min_reliable_listings} listings: small sample`,
+                text: inr(l.avg_rent),
+                note: l.reliable_sample ? undefined : "small sample: indicative only",
             })),
         },
+        { label: "Median asking rent", cells: list.map((l) => ({ text: inr(l.median_rent) })) },
+        { label: "Listed range", cells: list.map((l) => ({ text: `${inr(l.min_rent)}–${inr(l.max_rent)}` })) },
     ];
-    const familyIsCopy = list.every((l) => l.family_score_is_inventory_copy);
-    for (const key of Object.keys(SCORE_LABELS)) {
+    for (const r of AMENITY_ROWS) {
         rows.push({
-            label: SCORE_LABELS[key] ?? key,
-            hint: key === "family_score" && familyIsCopy ? "currently equal to listing inventory" : "score component",
-            cells: list.map((l) => ({ text: score(l.final_score_components.find((c) => c.feature === key)?.value) })),
-        });
-    }
-    const blanket = list.map(blanketReason);
-    const features = list[0]?.accessibility.map((a) => a.feature) ?? [];
-    for (const feature of features) {
-        const values = list.map((l) => l.accessibility.find((a) => a.feature === feature));
-        if (values.every((v) => !v || !isMeasured(v.status))) continue; // no locality has it: omit the row
-        rows.push({
-            label: capitalise(values.find(Boolean)?.label ?? feature),
-            hint: "OpenStreetMap",
-            cells: values.map((v, i) => {
-                if (v && isMeasured(v.status)) return { text: accessValue(v) };
-                // A locality with no accessibility data at all is explained once, below the table.
-                return blanket[i] ? { text: NA } : { text: "Not available", note: v?.reason ?? "not computed" };
+            label: r.label,
+            hint: r.hint,
+            cells: list.map((l) => {
+                const v = value(l, r.feature);
+                if (v === null) return { text: NOT_YET };
+                return { text: r.unit === "m" ? distance(v) : count(v) };
             }),
         });
     }
     return rows;
+}
+
+/** Plain-language differences: facts only, no verdict on which locality is better. */
+function differences(list: LocalityDetail[]): string[] {
+    const out: string[] = [];
+    const rented = list.filter((l) => l.avg_rent !== null);
+    if (rented.length >= 2) {
+        const sorted = [...rented].sort((a, b) => (a.avg_rent ?? 0) - (b.avg_rent ?? 0));
+        const lo = sorted[0]!;
+        const hi = sorted[sorted.length - 1]!;
+        const gap = (hi.avg_rent ?? 0) - (lo.avg_rent ?? 0);
+        if (gap > 0) out.push(`Typical asking rent is ${inr(gap)} a month lower in ${lo.name} than in ${hi.name}.`);
+    }
+    const metro = list.map((l) => ({ l, v: value(l, "nearest_metro_station_m") })).filter((x) => x.v !== null);
+    if (metro.length >= 2) {
+        const s = [...metro].sort((a, b) => (a.v ?? 0) - (b.v ?? 0));
+        out.push(
+            `The nearest mapped metro station is closest to ${s[0]!.l.name} (${distance(s[0]!.v)} in a straight line) and farthest from ${s[s.length - 1]!.l.name} (${distance(s[s.length - 1]!.v)}).`,
+        );
+    }
+    const food = list.map((l) => ({ l, v: value(l, "restaurants_1km") })).filter((x) => x.v !== null);
+    if (food.length >= 2) {
+        const s = [...food].sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
+        if ((s[0]!.v ?? 0) > (s[s.length - 1]!.v ?? 0))
+            out.push(`${s[0]!.l.name} has the most food options mapped within 1 km (${count(s[0]!.v)}).`);
+    }
+    const unmapped = list.filter((l) => !(l.amenity_measured ?? l.accessibility.some((a) => isMeasured(a.status))));
+    if (unmapped.length)
+        out.push(
+            `${unmapped.map((l) => l.name).join(" and ")} ${unmapped.length === 1 ? "has" : "have"} not been mapped yet, so nearby facilities cannot be compared for ${unmapped.length === 1 ? "it" : "them"}.`,
+        );
+    return out;
 }
 
 export default function ComparePage() {
@@ -88,19 +119,13 @@ export default function ComparePage() {
     };
 
     const list = result.data?.found ?? [];
-    const allMissing = list.length > 0 && list.every((l) => l.accessibility.every((a) => !isMeasured(a.status)));
-    const noAccess = allMissing
-        ? []
-        : list.flatMap((l) => {
-              const reason = blanketReason(l);
-              return reason ? [`${l.name} has no accessibility data: ${reason}.`] : [];
-          });
+    const notes = differences(list);
 
     return (
         <PageLayout photo="metro" aside={<NivBot compare={list.map((l) => l.name)} contextKey={`compare:${key}`} />}>
             <PageTitle title="Compare localities">
-                Figures side by side. Nothing is marked better or worse: which rent or distance suits you depends on what
-                you need.
+                Rent and what's mapped nearby, side by side. Nothing is marked better or worse: which rent or
+                distance suits you depends on what you need.
             </PageTitle>
 
             <AddLocality current={names} onAdd={(n) => setNames([...names, n])} />
@@ -173,17 +198,41 @@ export default function ComparePage() {
                             ))}
                         </tbody>
                     </table>
-                    {noAccess.map((note) => (
-                        <p key={note} className="border-t border-line-dark px-4 py-2 text-caption font-normal text-brass-300">
-                            {note}
-                        </p>
-                    ))}
                     <p className="border-t border-line-dark px-4 py-2 text-caption font-normal text-text-tertiary">
-                        {allMissing
-                            ? "None of these localities has amenity data, so only rent, listings and scores are compared."
-                            : "OpenStreetMap rows count mapped places and straight-line distances. Fewer mapped amenities does not necessarily mean fewer real ones. Rows with no data for any locality are left out."}
+                        Amenity rows count places mapped in OpenStreetMap; fewer mapped places does not necessarily mean
+                        fewer real ones. Distances are straight-line from each locality's reference point.
                     </p>
                 </div>
+            )}
+            {notes.length > 0 && (
+                <section className="mt-8">
+                    <h2 className="text-[1.5rem] text-text-primary">The main differences</h2>
+                    <ul className="mt-3 space-y-2">
+                        {notes.map((n) => (
+                            <li key={n} className="flex gap-2.5 text-body-sm text-text-secondary">
+                                <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-brass-300" />
+                                {n}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+            {list.length > 0 && (
+                <details className="mt-8 rounded-2xl border border-line-dark bg-ink-raised/60 p-5">
+                    <summary className="cursor-pointer text-body-sm text-text-primary">Data and methods</summary>
+                    <p className="mt-3 text-body-sm text-text-secondary">
+                        The NIVAAS locality score is a fixed weighted sum of listing-derived scores, not a measure of
+                        neighbourhood quality.
+                    </p>
+                    <ul className="mt-3 space-y-1 text-body-sm text-text-secondary">
+                        {list.map((l) => (
+                            <li key={l.name}>
+                                {l.name}: {score(l.final_score)} / 100, from {count(l.listing_count)} listings
+                                {l.reliable_sample ? "" : " (small sample)"}
+                            </li>
+                        ))}
+                    </ul>
+                </details>
             )}
         </PageLayout>
     );

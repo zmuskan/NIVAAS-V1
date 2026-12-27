@@ -121,9 +121,19 @@ def test_list_identical_without_tables(client, monkeypatch):
     assert client.get("/localities").json() == stored
 
 
-def test_detail_without_tables(client, without_tables):
+def test_detail_without_tables(client, monkeypatch):
+    stored = client.get("/localities/hsr-layout").json()
+    monkeypatch.setattr(A, "tables_present", lambda conn: False)
+    monkeypatch.setattr(A, "anchor_table_present", lambda conn: False)
     body = client.get("/localities/hsr-layout").json()
-    assert body["final_score"] is not None and body["location"] is None
+    # Without core.locality_anchor the map pin comes from the version-controlled export
+    # (backend/app/data/locality_anchors.json): the same verified point, never a placeholder.
+    assert body["final_score"] is not None and stored["location_origin"] == "database"
+    assert body["location_origin"] == "file"
+    got, want = body["location"], stored["location"]
+    assert abs(got["lat"] - want["lat"]) < 1e-6 and abs(got["lon"] - want["lon"]) < 1e-6   # file keeps 6 decimals
+    assert {k: got[k] for k in ("confidence", "source", "matched_name")} == \
+           {k: want[k] for k in ("confidence", "source", "matched_name")}
     access = {a["feature"]: a for a in body["accessibility"]}
     assert set(access) == set(A.ACCESS_FEATURES)
     for a in access.values():

@@ -365,6 +365,9 @@ _INCLUDE_SMALL_RE = re.compile(
 _ENGINE_LIFESTYLES = {"student": "student", "family": "family", "couple": "couple",
                       "young professional": "young professional", "professional": "young professional"}
 _ENGINE_PRIORITIES = {"affordable", "choices", "active", "quiet"}
+# The questionnaire's priorities (recommendation_service.MULTI_PRIORITIES) and destination ids.
+_MULTI_PRIORITIES = ("affordable", "commute", "food", "parks", "essentials")
+_DESTINATION_ID_RE = re.compile(r"^[a-z]{2,3}:[A-Za-z0-9/_.\-]{1,55}$")
 _RANKED_SOURCES = {"engine", "ranking", "rent_filter"}
 MAX_SHOWN = 50  # bound on "show me something else" paging
 
@@ -392,6 +395,11 @@ class ParsedQuery:
     priority: str | None = None
     work_area: str | None = None
     work_area_source: str | None = None  # work ("I work in X") | near ("localities near X") | state
+    # From the questionnaire (via conversation state), never from free text: the two-priority
+    # request and the re-resolvable destination the results page was ranked with.
+    priorities: list[str] = field(default_factory=list)
+    destination_id: str | None = None
+    destination_text: str | None = None
     ranking_direction: str | None = None  # asc | desc
     off_topic: bool = False      # weather, news, sports...: not a rental-locality question
     score_difference: bool = False  # NIVAAS score vs match score
@@ -443,6 +451,8 @@ class ParsedQuery:
             "priority": self.priority,
             "work_area": self.work_area,
             "work_area_source": self.work_area_source,
+            "priorities": self.priorities,
+            "destination_id": self.destination_id,
             "off_topic": self.off_topic,
             "score_difference": self.score_difference,
             "rent_filter": self.rent_filter,
@@ -487,6 +497,11 @@ class Turn:
     shown: int = 0
     excluded: list[str] = field(default_factory=list)
     bhk: int | None = None
+    # The questionnaire's request (v3): up to two priorities and the destination the
+    # user typed or picked. The id is re-resolved by the server, never trusted.
+    priorities: list[str] = field(default_factory=list)
+    destination_id: str | None = None
+    destination_text: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -714,7 +729,11 @@ class QueryParser:
         bhk = state.bhk if isinstance(state.bhk, int) and 1 <= state.bhk <= 10 else None
         shown = state.shown if isinstance(state.shown, int) and 0 <= state.shown <= MAX_SHOWN else 0
         # Names are re-resolved: unknown strings never reach the engine, an answer or a planner prompt.
+        priorities = list(dict.fromkeys(p for p in (state.priorities or []) if p in _MULTI_PRIORITIES))[:2]
+        dest_id = state.destination_id if state.destination_id and _DESTINATION_ID_RE.match(state.destination_id) else None
+        dest_text = (state.destination_text or "").strip()[:120] or None
         return replace(state, lifestyle=lifestyle, priority=priority if priority in _ENGINE_PRIORITIES else None,
+                       priorities=priorities, destination_id=dest_id, destination_text=dest_text,
                        localities=[r.name for r in self._refs(state.localities or [])][:5],
                        ranked=[r.name for r in self._refs(state.ranked or [])][:5],
                        work_area=work if known_work else None,
@@ -849,6 +868,7 @@ class QueryParser:
         """
         state = self.trusted_state(state)
         t = pq.normalized
+        stated_priority, stated_work = pq.priority, pq.work_area
         pq.stated_constraints = self._adds_constraints(pq)
         # "make it a 2BHK": "it" is the search being edited, not a locality.
         pronoun = bool(PRONOUNS.search(_EDIT_PRONOUN_RE.sub(" ", t)))
@@ -1027,6 +1047,12 @@ class QueryParser:
                 pq.work_area, pq.work_area_source = state.work_area, "state"
             if pq.priority is None:
                 pq.priority = state.priority
+            # The questionnaire's two priorities and destination hold until the user states
+            # a priority or a work area of their own, which replaces them.
+            if stated_priority is None and state.priorities:
+                pq.priorities = list(state.priorities)
+            if stated_work is None and (state.destination_id or state.destination_text):
+                pq.destination_id, pq.destination_text = state.destination_id, state.destination_text
             # "tell me more about the first one" asks for the full profile, not the
             # previous turn's topic.
             if not pq.attributes and not pq.unsupported and state.attributes and not _MORE_ABOUT_RE.search(t):
@@ -1098,4 +1124,7 @@ class QueryParser:
             shown=keep_prev.shown if pq.is_followup else 0,
             excluded=[r.name for r in pq.excluded][:10],
             bhk=pq.bhk,
+            priorities=pq.priorities[:2],
+            destination_id=pq.destination_id,
+            destination_text=pq.destination_text,
         )

@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased (v3, 2026-12-28; branch `feature/nivbot-planner-release-hardening`)
+
+Not deployed. No database change is needed.
+
+- Find: a guided journey with a destination search and up to two priorities. Results show a match label, a
+  one-sentence reason and measured highlights.
+- Recommendation engine: `POST /recommend` accepts `priorities` (at most two), `destination_id` and
+  `destination_text`. Food, parks and essentials use mapped-amenity percentiles, neutral 50 when unmeasured. Weights
+  are unchanged, and so are rankings for requests with a single `priority`.
+- New endpoints: `GET /places/search`, `GET /places/geocode` (OpenStreetMap Nominatim, only on request, rate-limited
+  and cached; `GEOCODER_PROVIDER=off` disables it) and `GET /localities/{name}/amenities`.
+- Locality pages: a map of real OpenStreetMap places with categories and radius, and the date of each source. Explore
+  uses cards with amenity filters; Compare lists the main differences.
+- Reference points come from `backend/app/data/locality_anchors.json` when the database has no anchors.
+- NivBot: explains questionnaire results from the same inputs as the ranking, and returns a concise `presentation` of
+  the validated answer. It no longer repeats the legacy highlight tags.
+- Data: a rehearsed package to load accessibility and amenity data into production (docs/07_DEPLOYMENT.md §2.6). Not
+  run.
+- Docs: corrected the production state. Production holds no accessibility values; the earlier figures were
+  the local database's.
+- Checks on 2026-12-28: backend 847 passed, 1 skipped; frontend 53 passed; lint, type check and build pass.
+
+## Unreleased (branch commits, 2026-12-17 to 2026-12-23)
+
+- Frontend: photographic visual identity restored.
+- `GET /data/freshness` reports a source as unavailable, with the reason, when a table or column is missing, instead
+  of failing on production's schema.
+- Dependencies: `requirements.txt` pins every production package; pytest moved to `requirements-dev.txt`.
+
 ## Unreleased (V1 final completion, 2026-12-16; branch `feature/nivbot-planner-release-hardening`)
 
 - Data: migration 007 stores missing property coordinates as NULL instead of a `(0, 0)` placeholder, with checks

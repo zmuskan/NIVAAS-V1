@@ -22,6 +22,7 @@ from backend.app.api.property import router as property_router
 from backend.app.api.recommendation import router as recommendation_router
 from backend.app.api.similar import router as similar_router
 from backend.app.api.locality_profile import router as locality_profile_router
+from backend.app.api.places import router as places_router
 
 
 logging.basicConfig(
@@ -138,3 +139,5 @@ app.include_router(locality_profile_router)
 app.include_router(nivbot_router)
 
 app.include_router(data_status_router)
+
+app.include_router(places_router)

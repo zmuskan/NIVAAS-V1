@@ -12,6 +12,7 @@ from backend.app.rag.planner import get_planner
 from backend.app.rag.llm import MODES, resolve_provider
 from backend.app.rag.nlu import Turn
 from backend.app.rag.pipeline import ChatInput, RetrievalUnavailable, get_pipeline
+from backend.app.rag.presentation import present
 from backend.app.rag.security import SlidingWindowRateLimiter
 from backend.app.rag.telemetry import TRACE_STORE, summarise_traces
 from backend.app.schemas.nivbot import NivBotRequest, NivBotResponse
@@ -67,6 +68,8 @@ async def chat(payload: NivBotRequest, request: Request) -> NivBotResponse:
     data.pop("draft_validation", None)
     data.pop("planner", None)  # trace/evaluation only; not part of the API contract
     data["state"] = asdict(out.state)
+    # Additive (v3): the validated answer reformatted for display (summary, <= 4 bullets, note).
+    data["presentation"] = present(out.answer)
     return NivBotResponse(**data)
 
 

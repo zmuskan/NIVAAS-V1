@@ -261,7 +261,13 @@ def test_multi_turn_follow_ups_resolve_without_an_llm(db, no_keys, no_network):
     assert "match score" in r2.answer and "stored NIVAAS score" in r2.answer
     r3 = pipeline.run(ChatInput("what about for a family?", state=r2.state))
     assert r3.intent == "recommendation" and r3.grounded
-    assert "Near Work" in r3.answer  # the work area carried over from the first turn
+    # The work area carried over from the first turn: in the state and in the engine inputs it ranked with.
+    # (Formerly checked through the legacy "Near Work" tag, which NivBot no longer repeats.)
+    assert (r3.state.work_area or "").lower().startswith("electronic")
+    inputs = next(c for c in r3.citations if c["field"] == "engine_inputs")
+    assert "electronic city" in inputs["display"].lower()
+    assert any(c["field"] == "engine_rank" and c["locality"] in ("Electronics City", "Electronic City Phase 1")
+               for c in r3.citations)
     assert no_network == []
 
 

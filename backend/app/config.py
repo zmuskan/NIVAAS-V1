@@ -109,6 +109,23 @@ class Settings(BaseSettings):
     LANGFUSE_PUBLIC_KEY: str = ""
     LANGFUSE_SECRET_KEY: str = ""
 
+    # -------------------------------------------------
+    # Work/study destination search (backend/app/services/places.py)
+    # The local catalogue (localities, anchors, landmarks, named OSM places) is
+    # always on. The OpenStreetMap Nominatim fallback is called only when a user
+    # submits a search the catalogue cannot answer, never per keystroke, and
+    # follows the Nominatim usage policy: an identifying User-Agent, at most one
+    # request per second for the whole process, results cached. "off" disables it.
+    # -------------------------------------------------
+    GEOCODER_PROVIDER: str = "nominatim"   # nominatim | off
+    NOMINATIM_BASE_URL: str = "https://nominatim.openstreetmap.org"
+    NOMINATIM_USER_AGENT: str = "NIVAAS/1.0 (Bengaluru neighbourhood discovery)"
+    NOMINATIM_MIN_INTERVAL_SECONDS: float = 1.0
+    NOMINATIM_TIMEOUT_SECONDS: float = 6.0
+    NOMINATIM_CACHE_TTL_SECONDS: float = 86_400.0
+    NOMINATIM_CACHE_MAX_ENTRIES: int = 1_000
+    GEOCODE_RATE_LIMIT_PER_MINUTE: int = 10   # per client, on top of the 1 req/s global limit
+
     CORS_ORIGINS: list[str] = [
     "http://localhost:8080",
     "http://localhost:3000",
