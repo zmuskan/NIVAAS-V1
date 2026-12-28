@@ -12,6 +12,10 @@ column its query reads: core.amenity gets last_seen_at and updated_at only
 from migration 004, which production has not had. The check is made before
 the query runs; a query that still fails (connection lost, any other SQL
 error) raises as usual.
+
+raw.raw_listing.scraped_at is when the listing file was imported, not when the
+listings were advertised, so it is reported as imported_at and never as the
+period of the data. The dataset's own date comes from services/rent_data.py.
 """
 
 from __future__ import annotations
@@ -21,13 +25,15 @@ from typing import Any
 
 from psycopg.rows import dict_row
 
+from backend.app.services import rent_data
+
 REFRESH_MODE = "manual"  # no source is refreshed on a schedule
 
 # (key, label, required table, SQL returning record_count, period_start, period_end, last_refreshed_at)
 _SOURCES: list[tuple[str, str, str, str]] = [
-    ("rental_listings", "Rental listings (scraped snapshot)", "core.listing",
+    ("rental_listings", "Rental listings (historical dataset)", "core.listing",
      """SELECT (SELECT count(*) FROM core.listing) AS record_count,
-               min(scraped_at) AS period_start, max(scraped_at) AS period_end,
+               NULL::timestamptz AS period_start, NULL::timestamptz AS period_end, min(scraped_at) AS imported_at,
                (SELECT max(coalesce(updated_at, created_at)) FROM core.listing) AS last_refreshed_at
           FROM raw.raw_listing"""),
     ("properties", "Rental properties", "core.property",
@@ -105,6 +111,9 @@ def freshness_report(conn) -> list[dict[str, Any]]:
         entry.update(record_count=count, period_start=_iso(row.get("period_start")),
                      period_end=_iso(row.get("period_end")), last_refreshed_at=_iso(row.get("last_refreshed_at")),
                      status="available" if count else "empty")
+        if key == "rental_listings":
+            entry.update(imported_at=_iso(row.get("imported_at")), dataset_published=rent_data.DATASET_PUBLISHED,
+                         dataset_source=rent_data.SOURCE)
         out.append(entry)
     if _unavailable_reason(conn, {_PIPELINE_RUN[0]: _PIPELINE_RUN[1]}) is None:
         out.append(_last_runs(conn))

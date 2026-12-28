@@ -4,6 +4,7 @@ import { AnswerBody, Sources } from "@/components/nivbot/AnswerBody";
 import { followUps, starterQuestions } from "@/components/nivbot/suggestions";
 import { ApiError, askNivBot, type NivBotEvidence, type NivBotPresentation, type NivBotState } from "@/lib/api";
 import { fallbackNote } from "@/lib/format";
+import { RENT_HISTORICAL } from "@/lib/rentData";
 
 type Message =
     | { role: "user"; text: string }
@@ -162,7 +163,8 @@ export function NivBot({
                         {messages.length === 0 && (
                             <p className="text-body-sm text-text-secondary">
                                 Ask about rent, listings, scores, rankings, comparisons, or mapped transport and amenities.
-                                NivBot answers only from NIVAAS data and says when something is not covered.
+                                NivBot answers only from NIVAAS data and says when something is not covered.{" "}
+                                {RENT_HISTORICAL}
                             </p>
                         )}
                         {messages.map((m, i) => (

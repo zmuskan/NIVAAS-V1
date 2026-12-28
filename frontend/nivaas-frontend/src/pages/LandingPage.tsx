@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 
 import { PHOTOS } from "@/components/PhotoBackdrop";
 import { SiteHeader } from "@/components/SiteHeader";
+import { AI_IMAGE } from "@/lib/photos";
+import { RENT_DATE } from "@/lib/rentData";
 
 /** How long the original "NIVAAS / Find where you belong" title card shows before the hero. */
 export const INTRO_MS = 2000;
@@ -25,7 +27,7 @@ export default function LandingPage() {
 
     return (
         <div className="relative flex min-h-screen flex-col overflow-hidden bg-ink">
-            {/* The photograph is the first frame while the video loads, and the whole hero
+            {/* The image is the first frame while the video loads, and the whole hero
                 when the video is hidden (reduced motion) or cannot play. */}
             <img
                 src={PHOTOS.avenue}
@@ -47,6 +49,10 @@ export default function LandingPage() {
                 <source src="/videos/hero-bg.mp4" type="video/mp4" />
             </video>
             <div className="veil absolute inset-0" />
+            {/* Only with reduced motion, when the still image stands in for the video. */}
+            <span className="absolute bottom-3 left-5 z-10 hidden text-[0.65rem] text-white/80 motion-reduce:block">
+                {AI_IMAGE}
+            </span>
 
             <div className="relative z-20">
                 <SiteHeader />
@@ -81,7 +87,7 @@ export default function LandingPage() {
                                     <span className="text-dusk-gradient">One neighbourhood that feels like home.</span>
                                 </h1>
                                 <p className="mt-6 font-sans text-base font-light text-white/75 md:text-lg">
-                                    Grounded in real Bengaluru rental listings and mapped neighbourhood data.
+                                    Grounded in historical Bengaluru rental listings ({RENT_DATE}) and mapped neighbourhood data.
                                 </p>
                                 <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
                                     <Link

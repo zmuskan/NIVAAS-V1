@@ -15,6 +15,7 @@ import {
     type RecommendationQuery,
 } from "@/lib/api";
 import { toParams, type Answers } from "@/lib/journey";
+import { RENT_HISTORICAL, RENT_SOURCE } from "@/lib/rentData";
 import { useApi } from "@/lib/useApi";
 
 const LEGACY_PRIORITIES: Priority[] = ["affordable", "choices", "active", "quiet"];
@@ -131,8 +132,8 @@ export default function FindPage() {
             )}
             {!showJourney && !pausing && (
                 <footer className="border-t border-line-dark px-5 pb-20 pt-6 text-center text-caption font-normal text-text-tertiary">
-                    Rents come from the NIVAAS listing sample and may have changed. Nearby facilities use OpenStreetMap data
-                    © OpenStreetMap contributors (ODbL). Photographs are illustrative.
+                    {RENT_HISTORICAL} {RENT_SOURCE} Nearby facilities use OpenStreetMap data
+                    © OpenStreetMap contributors (ODbL). Images are AI-generated illustrations.
                 </footer>
             )}
         </div>

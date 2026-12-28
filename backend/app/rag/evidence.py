@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from backend.app.rag.security import safe_display
+from backend.app.services import rent_data
 
 FINAL_SCORE_WEIGHTS = {  # generate_overall_scores.py
     "rent_score": 0.30,
@@ -154,8 +155,10 @@ class Evidence:
         if "OpenStreetMap" in self.source:
             return "OpenStreetMap, mapped places"
         if self.kind == "city_stat":
-            return "NIVAAS listing sample, all localities"
-        return "NIVAAS listing sample"
+            if self.group == "freshness":
+                return "Load dates in the NIVAAS database"
+            return f"NIVAAS listing sample, all localities, {rent_data.DATASET_PUBLISHED} data"
+        return f"NIVAAS listing sample, {rent_data.DATASET_PUBLISHED} data"
 
     def public(self, with_label: bool = False) -> dict[str, Any]:
         """The evidence item as data. ``with_label`` adds the display label for API
@@ -256,8 +259,8 @@ def add_profile(ev: EvidenceSet, profile, listing_stats: dict[str, Any] | None, 
             note = None
             if f == "median_rent_per_sqft":
                 note = f"from {stats.get('listings_with_area', 0):.0f} listings with floor area"
-            ev.add("listing_stat", group, name, f, label, value, fmt(value, unit), LISTING_SOURCE,
-                   _date(stats.get("latest_listing_seen")), note)
+            # No as_of: the listings' only timestamp is their import, not the date of the rents.
+            ev.add("listing_stat", group, name, f, label, value, fmt(value, unit), LISTING_SOURCE, None, note)
     if listing_count is not None and not ev.find(name, "listing_count") and listing_count < LOW_SAMPLE_LISTINGS:
         ev.add("feature", "availability", name, "listing_count", "rental listings", listing_count,
                fmt(listing_count, "count"), FEATURE_SOURCE, as_of,
@@ -432,15 +435,25 @@ def add_city_rent(ev: EvidenceSet, s: dict[str, Any]) -> None:
     """City-wide asking-rent statistics over every listing in the sample."""
     if not s.get("listings"):
         return
-    src, as_of = "core.listing (active listings, monthly asking rent)", _date(s.get("last_seen"))
+    src = "core.listing (monthly asking rent)"
     n, locs = int(s["listings"]), int(s.get("localities") or 0)
     ev.add("city_stat", "city_rent", None, "city_rent_sample", "listings in the sample", n,
-           f"{n:,} active listings across {locs:,} localities", src, as_of)
+           f"{n:,} listings across {locs:,} localities", src)
     for field, label in (("median_rent", "median asking rent"), ("mean_rent", "average asking rent"),
                          ("min_rent", "lowest asking rent"), ("max_rent", "highest asking rent")):
         if s.get(field) is not None:
             ev.add("city_stat", "city_rent", None, f"city_{field}", label, s[field], fmt(s[field], "inr_month"),
-                   src, as_of, topic="rent")
+                   src, topic="rent")
+
+
+def add_rent_period(ev: EvidenceSet) -> None:
+    """How old the rents are, as citable evidence. Call it last: it is added even when the set is full,
+    because an answer that quotes rents must be able to say they are historical."""
+    if not any("₹" in e.display for e in ev.items):
+        return
+    ev.max_items = max(ev.max_items, len(ev.items) + 1)
+    ev.add("constraint", "rent", None, "rent_period", "age of the rent data", None, rent_data.HISTORICAL_RENTS,
+           "core.listing", note=f"{rent_data.SOURCE}, imported into NIVAAS in {rent_data.IMPORTED}")
 
 
 def _day(iso: str | None) -> str | None:
@@ -460,7 +473,9 @@ def add_freshness(ev: EvidenceSet, rows: list[dict[str, Any]]) -> None:
         start, end, last = _day(r["period_start"]), _day(r["period_end"]), _day(r["last_refreshed_at"])
         when = (f"collected {start}" if start == end else f"collected {start} to {end}") if start else None
         if r["source"] == "rental_listings":
-            text = f"{r['record_count']:,} listings from a single scrape on {start}, loaded {last}"
+            text = (f"{r['record_count']:,} historical asking-rent listings from a dataset published in "
+                    f"{r['dataset_published']} ({r['dataset_source']}), imported {_day(r['imported_at'])}; "
+                    "not current market prices")
         elif r["source"] == "platform_scores":
             text = f"{r['record_count']:,} locality scores, last calculated {last}"
         elif r["source"] == "locality_features":
@@ -468,7 +483,7 @@ def add_freshness(ev: EvidenceSet, rows: list[dict[str, Any]]) -> None:
         else:
             text = f"{r['record_count']:,} records, " + (when or f"last loaded {last}")
         ev.add("city_stat", "freshness", None, f"freshness:{r['source']}", r["label"], r["record_count"],
-               text, "load timestamps in the NIVAAS database", as_of=r["last_refreshed_at"],
+               text, "load timestamps in the NIVAAS database",
                note=f"refreshed {r['refresh_mode']}ly, not on a schedule")
 
 

@@ -1,4 +1,5 @@
 import { getFreshness, type FreshnessSource } from "@/lib/api";
+import { RENT_HISTORICAL, RENT_SOURCE } from "@/lib/rentData";
 import { useApi } from "@/lib/useApi";
 
 /** "August 2026" from an ISO timestamp; null when there is none. */
@@ -14,8 +15,9 @@ function find(sources: FreshnessSource[] | undefined, key: string) {
 }
 
 /**
- * Where each kind of figure comes from and when it was collected. Each date is the
- * source's own; a missing date is said to be missing, never filled in.
+ * Where each kind of figure comes from and how old it is. The rents carry the date of
+ * their dataset, never the date they were imported; other dates are the source's own,
+ * and a missing one is said to be missing.
  */
 export function DataFreshness({
     amenitiesAsOf,
@@ -28,19 +30,13 @@ export function DataFreshness({
 }) {
     const freshness = useApi((signal) => getFreshness(signal), "freshness");
     const sources = freshness.data?.sources;
-    const listings = find(sources, "rental_listings");
-    const rentWhen = monthYear(listings?.period_end ?? null);
     const scoreWhen = monthYear(scoresAsOf ?? find(sources, "platform_scores")?.last_refreshed_at ?? null);
     const amenityWhen = monthYear(amenitiesAsOf);
 
     const rows: { title: string; text: string }[] = [
         {
             title: "Rent",
-            text: rentWhen
-                ? `Rent estimates are based on listings collected in ${rentWhen} and may have changed.`
-                : freshness.loading
-                  ? "Checking when the listings were collected…"
-                  : "Rent estimates come from a snapshot of rental listings; the collection date is not recorded.",
+            text: `${RENT_HISTORICAL} ${RENT_SOURCE}`,
         },
         {
             title: "Nearby facilities",
@@ -52,7 +48,7 @@ export function DataFreshness({
         },
         {
             title: "Locality score",
-            text: scoreWhen ? `Computed in ${scoreWhen}.` : "Last updated date not recorded.",
+            text: scoreWhen ? `Calculated in ${scoreWhen} from the June 2021 listings.` : "Last updated date not recorded.",
         },
     ];
 

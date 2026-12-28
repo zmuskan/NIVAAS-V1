@@ -28,6 +28,11 @@ def test_report_reads_counts_and_timestamps_from_the_database(db):  # noqa: F811
     scores = db.execute("SELECT count(*), max(computed_at) FROM feature_store.locality_feature "
                         "WHERE feature_name = 'final_score'").fetchone()
     assert rows["rental_listings"]["record_count"] == listings
+    # scraped_at is the import; the period of the data must not claim it.
+    imported = db.execute("SELECT min(scraped_at) FROM raw.raw_listing").fetchone()[0].isoformat()
+    assert rows["rental_listings"]["imported_at"] == imported
+    assert rows["rental_listings"]["dataset_published"] == "June 2021"
+    assert rows["rental_listings"]["period_start"] is None and rows["rental_listings"]["period_end"] is None
     assert rows["platform_scores"]["record_count"] == scores[0]
     assert rows["platform_scores"]["last_refreshed_at"] == scores[1].isoformat()
 
@@ -122,7 +127,8 @@ def test_nivbot_answers_freshness_from_load_timestamps(db, pipeline, question): 
     day = F._iso(db.execute("SELECT min(scraped_at) FROM raw.raw_listing").fetchone()[0])
     from backend.app.rag.evidence import _day
 
-    assert _day(day) in out.answer and "not on a schedule" in out.answer
+    assert f"imported {_day(day)}" in out.answer and "not on a schedule" in out.answer
+    assert "published in June 2021" in out.answer and "not current market prices" in out.answer
 
 
 def test_freshness_words_with_constraints_stay_a_recommendation(db, pipeline):  # noqa: F811
@@ -155,8 +161,27 @@ def test_city_rent_statistics_come_from_the_listings(db, pipeline, question):  #
         "max(rent_amount) FROM core.listing WHERE listing_status = 'active' AND rent_amount > 0").fetchone()
     for value in (lo, med, hi):
         assert f"₹{int(value):,}/month" in out.answer
-    assert f"{n:,} active listings" in out.answer and "one scraped snapshot" in out.answer
+    assert f"{n:,} listings" in out.answer and "one scraped snapshot" in out.answer
     assert {"city_min_rent", "city_median_rent"} <= {c["field"] for c in out.citations}
+
+
+@pytest.mark.parametrize("question", [
+    "What's the lowest rent across Bengaluru?", "Tell me about Btm Layout", "Compare Btm Layout and Koramangala",
+    "Which localities have average rent between 15k and 25k?", "Any options under 25k for a couple?"])
+def test_every_answer_with_a_rent_says_how_old_it_is(pipeline, question):  # noqa: F811
+    out = talk(pipeline, [question])[0]
+    assert "₹" in out.answer and out.grounded, out.validation
+    assert out.answer.count("Rents shown are historical asking rents from a dataset published in June 2021, "
+                            "not current market prices [") == 1
+    cited = {c["field"]: c for c in out.citations}
+    assert "Makaan.com" in cited["rent_period"]["note"]
+    # The listings' import date is never presented as the date of a rent.
+    assert not [c for c in out.citations if c["kind"] in ("listing_stat", "city_stat") and c["as_of"]
+                and "₹" in c["display"] and c["field"] != "median_locality_avg_rent"]
+
+
+def test_answers_without_rents_carry_no_rent_note(pipeline):  # noqa: F811
+    assert "June 2021" not in talk(pipeline, ["Hello"])[0].answer
 
 
 def test_city_rent_does_not_capture_locality_or_constrained_questions(pipeline):  # noqa: F811

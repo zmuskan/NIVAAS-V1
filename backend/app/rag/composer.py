@@ -17,10 +17,11 @@ import re
 from backend.app.rag.access import ACCESS_FEATURES
 from backend.app.rag.evidence import LOW_SAMPLE_LISTINGS, Evidence, EvidenceSet
 from backend.app.rag.nlu import ParsedQuery
+from backend.app.rag.presentation import RENT_PERIOD_LEAD
 
 CAPABILITIES = (
     "I'm NivBot. I answer questions about Bengaluru rental localities using NIVAAS data: "
-    "rents (average, median, range, per sq ft), listing availability, home mix, the platform's "
+    "historical asking rents (average, median, range, per sq ft), listing availability, home mix, the platform's "
     "locality scores and rankings, and personalised recommendations from the NIVAAS engine "
     "(budget, lifestyle, priority, work area). I can compare localities and explain why one ranks "
     "above another. For localities with a verified map location I can also report accessibility "
@@ -195,9 +196,9 @@ def _strengths_weaknesses(ev: EvidenceSet, loc: str) -> str:
             weaknesses.append(f"it is in the bottom quarter on NIVAAS's final score ({rank.display}{_c(rank)})")
     if listings and isinstance(listings.value, float):
         if listings.value >= 10:
-            strengths.append(f"relatively many listings to choose from ({listings.display}{_c(listings)})")
+            strengths.append(f"relatively many listings in the sample ({listings.display}{_c(listings)})")
         elif listings.value < LOW_SAMPLE_LISTINGS:
-            weaknesses.append(f"few listings, so limited choice and a small sample ({listings.display}{_c(listings)})")
+            weaknesses.append(f"few listings, so a small sample ({listings.display}{_c(listings)})")
     out = []
     if strengths:
         out.append("Strengths in the data: " + "; ".join(strengths) + ".")
@@ -218,7 +219,7 @@ def _bhk_lines(ev: EvidenceSet, pq: ParsedQuery, ranking_note: bool) -> list[str
     if small:
         out.append(f"{', '.join(small)} {'has' if len(small) == 1 else 'have'} too few listings in the sample to "
                    f"say whether {pq.bhk} BHK homes are really available there.")
-    out.append("These are listings in NIVAAS's sample, not the live market.")
+    out.append("These are historical listings in NIVAAS's sample, not homes on the market now.")
     return out
 
 
@@ -233,6 +234,16 @@ def _constraint_lines(ev: EvidenceSet) -> list[str]:
 
 def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list[str]] | None = None,
             assumption: str | None = None) -> str:
+    """The answer, closed by a cited line on the age of the rents whenever it quotes one."""
+    text = _compose(pq, ev, fields_by_locality, assumption)
+    period = ev.find(None, "rent_period")
+    if period and "₹" in text:
+        text += f"\n{RENT_PERIOD_LEAD} {period.display}{_c(period)}."
+    return text
+
+
+def _compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list[str]] | None,
+             assumption: str | None) -> str:
     intent = pq.intent
     unavailable = _unavailable_sentence(ev, [r.name for r in pq.localities])
     localities = [r.name for r in pq.localities]
@@ -348,7 +359,7 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
                          f"the average, {mean.display}{_c(mean)}, is above the median, so the median is the better guide "
                          f"to a typical rent."
                          if mean else f"The lowest is {lo.display}{_c(lo)} and the highest {hi.display}{_c(hi)}.")
-        lines.append("These are asking rents from one scraped snapshot, not the whole Bengaluru market. "
+        lines.append("The listings are one scraped snapshot, not the whole Bengaluru market. "
                      "Ask \"which localities are cheapest?\" for a locality ranking.")
         return "\n".join(lines)
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,7 +71,9 @@ describe("Explore", () => {
         const alpha = screen.getByText("Alpha").closest("article")!;
         expect(within(alpha).getByText("Food options nearby:", { exact: false })).toBeTruthy();
         expect(alpha.querySelector("img")?.getAttribute("alt")).toBe("");
-        expect(alpha.querySelector("img")?.getAttribute("title")).toMatch(/Illustrative photograph/);
+        expect(alpha.querySelector("img")?.getAttribute("title")).toMatch(/^AI-generated illustration/);
+        expect(within(alpha).getByText("AI-generated illustration")).toBeTruthy();
+        expect(within(alpha).getByText(/June 2021/)).toBeTruthy();
         // No listing counts or NIVAAS scores on the default view.
         expect(within(alpha).queryByText(/\b10\b/)).toBeNull(); // listing_count is 10 in the fixture
         expect(screen.queryByText(/NIVAAS score/)).toBeNull();
@@ -420,6 +422,53 @@ describe("Locality", () => {
         expect(within(methods).getByText("1.2 km")).toBeTruthy();
     });
 
+    const point = { lat: 12.911623, lon: 77.638862, confidence: "high", source: "OpenStreetMap/Nominatim", matched_name: "HSR Layout" };
+    const hsr = () => detail({ name: "Hsr Layout", location: point, amenity_measured: false });
+    const markers = (map: HTMLElement) => map.querySelectorAll(".leaflet-marker-icon");
+
+    it("maps the verified reference point even when no amenities are loaded, and draws nothing else", async () => {
+        mockFetch({
+            "/localities/Hsr%20Layout/amenities": () => ({ ...unavailable, locality: "Hsr Layout", anchor: point, unavailable_reason: "Mapped amenity data has not been loaded into NIVAAS yet." }),
+            "/localities/": hsr,
+            "/data/freshness": () => ({ sources: [] }),
+        });
+        renderAt("/locality/hsr-layout");
+        const map = await screen.findByRole("region", { name: "Map of Hsr Layout" });
+        expect(await within(map).findByText("Locality reference point")).toBeTruthy();
+        expect(markers(map)).toHaveLength(1);
+        expect(map.querySelectorAll(".leaflet-overlay-pane path")).toHaveLength(1); // the distance ring only: no amenity or listing markers
+        expect(within(map).getByRole("button", { name: "Zoom in" })).toBeTruthy();
+        expect(within(map).getByRole("link", { name: "OpenStreetMap" }).getAttribute("href")).toBe("https://www.openstreetmap.org/copyright");
+        expect(screen.getByRole("link", { name: "Open in OpenStreetMap" }).getAttribute("href")).toContain("mlat=12.911623&mlon=77.638862");
+        expect(await screen.findByText("Mapped amenity data has not been loaded into NIVAAS yet.")).toBeTruthy();
+        expect(screen.queryByRole("group", { name: "Amenity categories" })).toBeNull();
+    });
+
+    it("adds real amenities to the same map when they are available", async () => {
+        const items = [{ name: "Cafe One", kind: "cafe", lat: 12.912, lon: 77.639, distance_m: 60, osm: "node/1" }];
+        mockFetch({
+            "/localities/Hsr%20Layout/amenities": () => ({ ...unavailable, locality: "Hsr Layout", anchor: point, available: true, unavailable_reason: null, amenity_measured: true,
+                categories: [{ key: "food", label: "Food", noun: "food places", count_within_radius: 1, items }] }),
+            "/localities/": hsr,
+            "/data/freshness": () => ({ sources: [] }),
+        });
+        renderAt("/locality/hsr-layout");
+        fireEvent.click(await screen.findByRole("button", { name: "Food (1)" }));
+        const map = screen.getByTestId("locality-map");
+        expect(map.querySelectorAll(".leaflet-overlay-pane path")).toHaveLength(1);
+        fireEvent.click(screen.getByRole("button", { name: "Food (1)" }));
+        expect(map.querySelectorAll(".leaflet-overlay-pane path")).toHaveLength(2);
+        expect(screen.getByText("Cafe One")).toBeTruthy();
+    });
+
+    it("draws no map, and asks for no nearby places, without a verified point", async () => {
+        const fetch = mockFetch({ "/localities/": () => detail({ name: "Alpha", location: null }), "/data/freshness": () => ({ sources: [] }) });
+        renderAt("/locality/alpha");
+        expect(await screen.findByText("A map is not available for Alpha.")).toBeTruthy();
+        expect(screen.queryByTestId("locality-map")).toBeNull();
+        expect(fetch.mock.calls.some(([url]) => String(url).includes("/amenities"))).toBe(false);
+    });
+
     it("builds the expanded-weight note from the backend's expansion", async () => {
         mockFetch({
             "/localities/": () =>
@@ -461,11 +510,108 @@ describe("Compare", () => {
         expect(within(metroRow).getByText("1.2 km")).toBeTruthy();
         expect(within(metroRow).getByText("Not yet mapped")).toBeTruthy();
         expect(within(metroRow).queryByText("0")).toBeNull();
-        expect(screen.getByText("Typical asking rent is ₹7,000 a month lower in Beta than in Alpha.")).toBeTruthy();
+        expect(screen.getByText("In the June 2021 data, typical asking rent is ₹7,000 a month lower in Beta than in Alpha.")).toBeTruthy();
         expect(screen.getByText(/Beta has not been mapped yet/)).toBeTruthy();
         // Scores are not the primary comparison.
         const table = screen.getByRole("table");
         expect(within(table).queryByText(/score/i)).toBeNull();
         expect(within(table).queryByText(/Listings/)).toBeNull();
+    });
+
+    describe("Add", () => {
+        const input = () => screen.getByLabelText("Locality to add");
+        const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Add" });
+        const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
+        const where = () => screen.getByTestId("where").textContent;
+        const status = () => screen.getAllByRole("status").find((s) => s.tagName === "P")?.textContent;
+
+        /** /localities answers when the test says so. */
+        function heldList() {
+            const real = globalThis.fetch;
+            let release!: (r: Response) => void;
+            globalThis.fetch = ((url: RequestInfo | URL, init?: RequestInit) =>
+                new URL(String(url), "http://x").pathname.endsWith("/localities")
+                    ? new Promise<Response>((resolve) => (release = resolve))
+                    : real(url, init)) as typeof fetch;
+            return (body: unknown, status = 200) => act(async () => release(new Response(JSON.stringify(body), { status })));
+        }
+        const alpha = { "/localities/Alpha": () => detail({ name: "Alpha" }) };
+
+        it("holds a name added while the list loads, then adds it", async () => {
+            mockFetch(alpha);
+            const respond = heldList();
+            renderAt("/compare");
+            type("alpha");
+            expect(status()).toBe("Loading the locality list…");
+            fireEvent.click(button());
+            expect(status()).toContain("“alpha” will be added");
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(button().disabled).toBe(true);
+            expect(where()).toBe("/compare");
+            await respond(list([summary({ locality: "Alpha" })]));
+            expect(where()).toBe("/compare?l=Alpha");
+            expect((input() as HTMLInputElement).value).toBe("");
+        });
+
+        it("checks a held name when the list arrives, and forgets it if the text changes", async () => {
+            mockFetch(alpha);
+            const respond = heldList();
+            renderAt("/compare");
+            type("Alpha");
+            fireEvent.click(button());
+            type("Alph");
+            await respond(list([summary({ locality: "Alpha" })]));
+            expect(where()).toBe("/compare");
+            expect(screen.queryByRole("alert")).toBeNull();
+            fireEvent.click(button());
+            expect(screen.getByRole("alert").textContent).toBe("No locality called “Alph”. Pick one from the list.");
+        });
+
+        it("says when the list failed, and adds the held name after a retry", async () => {
+            mockFetch(alpha);
+            const respond = heldList();
+            renderAt("/compare");
+            type("Alpha");
+            fireEvent.click(button());
+            await respond({}, 500);
+            expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            expect(screen.queryByRole("alert")).toBeNull();
+            await respond(list([summary({ locality: "Alpha" })]));
+            expect(where()).toBe("/compare?l=Alpha");
+        });
+
+        it("offers no Add for an empty list, and explains blank and repeated names", async () => {
+            mockFetch({ ...alpha, "/localities": () => list([]) });
+            const first = renderAt("/compare");
+            expect((await screen.findByRole("alert")).textContent).toContain("No localities are available to add");
+            expect(button().disabled).toBe(true);
+            first.unmount();
+            mockFetch({ ...alpha, "/localities": () => list([summary({ locality: "Alpha" })]) });
+            renderAt("/compare?l=Alpha");
+            await screen.findByRole("link", { name: "Alpha" });
+            fireEvent.click(button());
+            expect(screen.getByRole("alert").textContent).toBe("Type a locality name first.");
+            type("Alpha");
+            fireEvent.click(button());
+            expect(screen.getByRole("alert").textContent).toBe("Alpha is already in the comparison.");
+        });
+    });
+});
+
+describe("Age of the rents", () => {
+    it("the locality page dates the rents to June 2021, whatever import date the API reports", async () => {
+        const august = "2026-08-02T10:00:00+05:30";
+        mockFetch({
+            "/localities/": () => detail({ name: "Alpha" }),
+            "/data/freshness": () => ({
+                sources: [{ source: "rental_listings", label: "Rental listings", record_count: 500, period_start: august, period_end: august, last_refreshed_at: august, status: "available" }],
+            }),
+        });
+        renderAt("/locality/alpha");
+        expect(await screen.findByText(/Kaggle dataset of Makaan.com listings, published in June 2021 and imported into NIVAAS in August 2026/)).toBeTruthy();
+        expect(screen.getAllByText(/historical asking rents from June 2021 data, not current market prices/).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/collected in/)).toBeNull();
+        expect(screen.getByText("AI-generated illustration, not a photograph of this locality")).toBeTruthy();
     });
 });

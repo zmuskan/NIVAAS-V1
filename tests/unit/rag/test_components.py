@@ -122,12 +122,12 @@ def test_source_label_is_plain_language_and_hides_table_names():
     assert _label("feature", "recommendation_engine.score") == "NIVAAS recommendation engine"
     assert _label("knowledge", "docs/05.md#x") == "NIVAAS methodology notes"
     assert _label("derived", "computed") == "Calculated from the cited figures"
-    assert _label("city_stat", "core.listing") == "NIVAAS listing sample, all localities"
-    assert _label("feature", "feature_store.locality_feature") == "NIVAAS listing sample"
+    assert _label("city_stat", "core.listing") == "NIVAAS listing sample, all localities, June 2021 data"
+    assert _label("feature", "feature_store.locality_feature") == "NIVAAS listing sample, June 2021 data"
 
 
 def test_public_adds_source_label_only_when_asked():
     from backend.app.rag.evidence import Evidence
     e = Evidence("E1", "feature", "rent", "Alpha", "avg_rent", "average rent", 1, "1", "feature_store.x")
     assert "source_label" not in e.public()  # the LLM prompt context is unchanged
-    assert e.public(with_label=True)["source_label"] == "NIVAAS listing sample"
+    assert e.public(with_label=True)["source_label"] == "NIVAAS listing sample, June 2021 data"

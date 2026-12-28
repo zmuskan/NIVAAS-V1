@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 
 import { PHOTOS } from "@/components/PhotoBackdrop";
-import { Chapter, EASE, Prompt } from "@/components/journey/Chapter";
+import { Chapter, EASE, ImageCaption, Prompt } from "@/components/journey/Chapter";
 import { LocationSearch } from "@/components/journey/LocationSearch";
 import type { MultiPriority } from "@/lib/api";
 import {
@@ -17,7 +17,7 @@ import {
 
 /**
  * The guided NIVAAS journey, restored from the original Journey.tsx (b65e471):
- * full-screen photographic chapters that unlock one after another and scroll
+ * full-screen illustrated chapters that unlock one after another and scroll
  * into view. Questions: an optional name, budget, where you work or study (free
  * text with search), up to two priorities, and who is moving in. Nothing here
  * scores anything: the answers go to the backend engine.
@@ -59,6 +59,7 @@ export function Journey({ initial, onComplete }: { initial?: Answers; onComplete
             <section aria-label="Introduction" className="relative flex min-h-screen w-full items-center justify-center overflow-hidden px-6">
                 <img src={PHOTOS.metro} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
                 <div className="absolute inset-0 bg-black/60" />
+                <ImageCaption />
                 <motion.form
                     initial={reduce ? false : { opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -95,7 +96,7 @@ export function Journey({ initial, onComplete }: { initial?: Answers; onComplete
                         step="01"
                         eyebrow={answers.name ? `Hello, ${answers.name}` : "Budget"}
                         title="What feels comfortable each month?"
-                        caption="Pick the monthly rent range you would sign without hesitating."
+                        caption="Pick a monthly rent range. NIVAAS compares it with historical asking rents from June 2021, so expect today's rents to differ."
                     />
                     <div role="group" aria-label="Monthly rent budget" className="mt-10 flex flex-wrap gap-3">
                         {BUDGETS.map((b) => (

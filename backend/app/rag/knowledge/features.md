@@ -3,7 +3,7 @@
 ## Average, minimum and maximum rent
 Source: backend/app/feature_engineering/generate_locality_features.py, stored in feature_store.locality_feature as avg_rent, min_rent and max_rent.
 avg_rent is the mean monthly asking rent (INR) of all listings in core.listing whose property (core.property) belongs to the locality. min_rent and max_rent are the lowest and highest asking rents among those listings.
-These are asking rents from scraped listings, not agreed rents, and a locality with few listings can have an unrepresentative average.
+These are historical asking rents from scraped listings published in June 2021, not agreed rents or current prices, and a locality with few listings can have an unrepresentative average.
 
 ## Listing count and property count
 Source: generate_locality_features.py, stored as listing_count and property_count.
