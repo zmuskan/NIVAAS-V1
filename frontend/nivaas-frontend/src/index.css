@@ -191,3 +191,84 @@
     }
   }
 }
+
+
+/* Landing hero atmosphere — restrained motion over the existing Bengaluru footage. */
+.hero-scene {
+  transform: scale(1.035);
+  will-change: transform;
+}
+
+.hero-video {
+  animation: hero-drift 34s ease-in-out infinite alternate;
+}
+
+.hero-light {
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(226, 157, 125, 0.13), transparent 48%),
+    radial-gradient(ellipse at 14% 78%, rgba(76, 153, 126, 0.10), transparent 42%);
+  background-size: 115% 115%, 120% 120%;
+  animation: hero-light-drift 22s ease-in-out infinite alternate;
+  mix-blend-mode: screen;
+}
+
+.hero-grain {
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.12;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.hero-mapwash {
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.13;
+  background-image:
+    linear-gradient(rgba(231, 222, 197, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(231, 222, 197, 0.16) 1px, transparent 1px);
+  background-size: 84px 84px;
+  mask-image: linear-gradient(to bottom, transparent 8%, black 48%, transparent 94%);
+  animation: hero-map-drift 48s linear infinite;
+}
+
+.hero-cta {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+  transition: transform 260ms ease, background-color 260ms ease, border-color 260ms ease, box-shadow 260ms ease;
+}
+
+.hero-cta:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.28);
+}
+
+@keyframes hero-drift {
+  from { transform: scale(1.035) translate3d(0, 0, 0); }
+  to { transform: scale(1.105) translate3d(-0.7%, -0.45%, 0); }
+}
+
+@keyframes hero-light-drift {
+  from { transform: translate3d(-1.5%, 0, 0) scale(1); opacity: 0.72; }
+  to { transform: translate3d(1.5%, -1%, 0) scale(1.06); opacity: 1; }
+}
+
+@keyframes hero-map-drift {
+  from { background-position: 0 0; }
+  to { background-position: 84px 84px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-scene,
+  .hero-video,
+  .hero-light,
+  .hero-mapwash {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .hero-cta {
+    transition: none !important;
+  }
+}
