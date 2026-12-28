@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased (v3, 2026-12-28; branch `feature/nivbot-planner-release-hardening`)
+## Unreleased (branch `feature/locality-reference-map`, 2026-12-28)
 
-Not deployed. No database change is needed.
+- Locality pages always show an interactive OpenStreetMap map centred on the verified reference point, with one
+  labelled marker. Amenities are added only when they are loaded; previously the whole map was hidden without them. A
+  locality with no verified point gets a message and no map. Rental listings are never placed on the map.
+- README redesigned, with screenshots of the current interface. Corrected the local setup order (`.env` before Docker)
+  and the Node.js version.
+- Frontend: 58 tests passed. No backend, database or scoring change.
+
+## v3 (released 2026-12-28, `6364933`)
+
+Deployed to production on 2026-12-28. No database change was needed.
 
 - Find: a guided journey with a destination search and up to two priorities. Results show a match label, a
   one-sentence reason and measured highlights.
