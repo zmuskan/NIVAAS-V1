@@ -12,7 +12,7 @@ not legal advice, and "not established" means exactly that: no right to reuse or
 | Scores derived from the listings, `archive/training_data.csv` | computed by NIVAAS | depends on the listings | not established |
 | City images, `frontend/nivaas-frontend/src/assets/photos/` | generated with OpenAI `gpt-image` | OpenAI terms of use | source confirmed; AI-generated, not photographs |
 | Logo, `docs/images/screenshots/logo1.png` | generated with an OpenAI image service | OpenAI terms of use | source confirmed |
-| Hero video, `frontend/nivaas-frontend/public/videos/hero-bg.mp4` | exported from Canva | depends on the footage used | **not established** |
+| Hero video, `frontend/nivaas-frontend/public/videos/hero-bg.mp4` | composed by Zaiba Muskan in Canva | composition: original work; footage: depends on its source | creator confirmed; **source of the two shots to be verified** |
 | Locality reference points, `backend/app/data/locality_anchors.json` | OpenStreetMap via Nominatim | ODbL 1.0 | confirmed; attribution required |
 | Amenity data and coverage results derived from it | OpenStreetMap via Overpass | ODbL 1.0 | confirmed; attribution required |
 | Map tiles, live and in screenshots | OpenStreetMap standard tiles | tile usage policy; © OpenStreetMap contributors | confirmed; attribution required |
@@ -48,10 +48,23 @@ if any. Whether such images are protected by copyright at all varies by country,
 
 ## Hero video
 
-The file's metadata names Canva as the creating tool, with a creation date of 9 August 2026. It does not say whether
-the footage came from Canva's library, was uploaded, or was generated. [Canva's licence
-rules](https://www.canva.com/help/licenses-copyright-commercial-use/) restrict standalone use of library content, and
-this repository publishes the video as a separate file, so the source footage needs to be identified.
+Zaiba Muskan created this video in Canva: the selection, sequence, timing, transition and overall design are their
+original work. The file's metadata agrees, naming Canva as the creating tool and 9 August 2026 as the creation date.
+
+Inspecting the file (1920 × 1080, 30 frames a second, 10.2 seconds) gave the following:
+
+| Component | Found | Needs verification |
+|---|---|---|
+| Editing and composition | two shots joined by a dissolve, roughly in the first two seconds | no: original work |
+| Shot 1, from the start to about 2 s | aerial view of a metro station and streets at dusk | **yes: source of the footage** |
+| Shot 2, from about 2 s to the end | elevated metro train beside a road at sunset | **yes: source of the footage** |
+| Music or sound | none; the file has no audio track | no |
+| Text, logos, stickers or graphics | none seen in the sampled frames | no |
+| Canva template | cannot be determined from the file | confirm whether one was used |
+
+The exported file does not record whether each shot was filmed, uploaded, generated or taken from Canva's library. If
+either is library content, [Canva's licence rules](https://www.canva.com/help/licenses-copyright-commercial-use/) apply to
+that shot. The video is outside the MIT licence while this is open; that is not a statement about who made it.
 
 ## OpenStreetMap
 

@@ -548,6 +548,7 @@ docs/                   architecture, database, RAG, urban intelligence, deploym
   which its author extracted from Makaan.com.
 - **Ward boundaries:** BBMP wards from KGIS, Government of Karnataka.
 - **Images:** the city images and the logo are AI-generated. They do not show real places in Bengaluru.
+- **Hero video:** composed and edited in Canva by Zaiba Muskan. The source of its two background shots is being verified.
 
 **Code licence:** original NIVAAS source code and documentation are under the [MIT licence](LICENSE). It does **not**
 cover the datasets, images, video, map tiles or other third-party material. For some of these, redistribution rights have
