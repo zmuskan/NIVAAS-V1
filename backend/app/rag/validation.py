@@ -40,7 +40,7 @@ _ACK = re.compile(
     r"(not available|unavailable|don't have|do not have|doesn't have|does not have|no data|"
     r"isn't available|is not available|not tracked|not covered|no locality-level|can't|cannot|"
     r"not in the nivaas|lacks?|missing|no information|does not use|doesn't use|not used|"
-    r"not part of|not considered|no effect on|\bha(?:s|ve) no\b)",
+    r"not part of|not considered|no effect on|\bha(?:s|ve) no\b|not yet mapped|not been mapped)",
     re.IGNORECASE,
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -76,7 +76,7 @@ CLAIM_TOPICS: dict[str, str] = {
     "healthcare": r"\bhospitals?\b|\bclinics?\b|\bhealthcare\b|\bmedical\b|\bpharmac(?:y|ies)\b",
     "education": r"\bschools?\b|\bcolleges?\b",
     "restaurants": r"\brestaurants?\b|\bdining\b|\bcaf[eé]s?\b|\beateries\b|food options",
-    "parks": r"\bparks?\b|\bgreenery\b|green spaces?|\blakes?\b|\bgreen(?:er|est)\b",
+    "parks": r"(?<!tech )(?<!business )(?<!it )(?<!software )(?<!industrial )\bparks?\b|\bgreenery\b|green spaces?|\blakes?\b|\bgreen(?:er|est)\b",
     "grocery": r"\bgrocer(?:y|ies)\b|\bsupermarkets?\b",
     "gyms": r"\bgyms?\b|\bfitness\b",
     "walkability": r"\bwalkab\w*|\bpedestrian\b",
@@ -89,6 +89,13 @@ CLAIM_TOPICS: dict[str, str] = {
     "nightlife": r"\bnightlife\b|\bpubs\b|\bbars\b",
 }
 _CLAIM_TOPIC_RES = {t: re.compile(p, re.IGNORECASE) for t, p in CLAIM_TOPICS.items()}
+# Topics with OpenStreetMap accessibility features (rag/access.py); every other claim topic
+# above is one NIVAAS has no data for.
+MEASURED_TOPICS = frozenset({"metro", "bus", "healthcare", "education", "restaurants", "parks", "grocery", "gyms"})
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
 
 # Quantities must be written in digits so they can be checked against evidence.
 _WORD_QUANTITY = re.compile(
@@ -219,6 +226,12 @@ def _relation_phrases(kind: str) -> tuple[str, str]:
             target = rf"(?:a |the |its )?(?:nearest )?(?:mapped )?{noun}"
             return rf"(?:closer|nearer) to {target}", rf"(?:farther|further) (?:away )?from {target}"
         return rf"more (?:\w+ ){{0,2}}{noun}", rf"fewer (?:\w+ ){{0,2}}{noun}|less (?:\w+ ){{0,2}}{noun}"
+    if kind.startswith("lifestyle:"):
+        # "lifestyle:family_score": a stored score behind a lifestyle profile.
+        word = kind.split(":", 1)[1].replace("_score", "").replace("_", " ")
+        who = {"family": r"famil(?:y|ies)", "student": r"students?"}.get(word, re.escape(word))
+        return (rf"higher {re.escape(word)} score|better (?:suited |fit )?for (?:a |your )?{who}|more {who}[- ]friendly",
+                rf"lower {re.escape(word)} score|worse (?:suited |fit )?for (?:a |your )?{who}|less {who}[- ]friendly")
     return _RELATION_PHRASES[kind]
 
 
@@ -421,11 +434,30 @@ def validate_answer(answer: str, ev: EvidenceSet, question: str = "",
     covered = covered_topics(ev)
     # Topics backed by evidence the answer actually cites somewhere.
     cited_topics = {e.topic for e in (ev.get(c) for c in res.citations) if e is not None and e.topic}
+    # The composer opens a quoted note with its section title ("Title (chunk_id)" -> "Title: ").
+    notes = [f"{e.label.rsplit(' (', 1)[0]}: {e.display}" for e in ev.items if e.kind == "knowledge"]
     for sentence in split_sentences(answer):
+        # Methodology notes describe how topics are defined or that data is missing; they hold no
+        # locality values. When no locality is named, a sentence quoting a retrieved note verbatim
+        # is supported for any topic, and a sentence that only cites a note is supported for the
+        # measured topics that note mentions.
+        bare = _squash(_CITATION.sub("", sentence))
+        about_no_locality = gazetteer is not None and not gazetteer.find(sentence, fuzzy=False).scored
+        quotes_note = about_no_locality and len(bare) > 20 and any(bare in _squash(n) for n in notes)
+        cited_notes = " ".join(e.display for e in (ev.get(c) for c in _CITATION.findall(sentence))
+                               if e is not None and e.kind == "knowledge") if about_no_locality else ""
+        # The user's own search quoted back ("priorities: food options nearby") is not a claim about a
+        # locality: only the cited engine_inputs text, verbatim, is set aside; the rest is still checked.
+        claim = sentence
+        for e in (ev.get(c) for c in _CITATION.findall(sentence)):
+            if e is not None and e.field == "engine_inputs":
+                claim = claim.replace(e.display, " ")
         for topic, regex in _CLAIM_TOPIC_RES.items():
-            if not regex.search(sentence) or _ACK.search(sentence):
+            if not regex.search(claim) or _ACK.search(claim):
                 continue
             if topic in covered and _CITATION.search(sentence):
+                continue
+            if quotes_note or (topic in MEASURED_TOPICS and regex.search(cited_notes)):
                 continue
             # A lead-in to a cited list ("... better metro access are:") is
             # supported by the list items that follow it.

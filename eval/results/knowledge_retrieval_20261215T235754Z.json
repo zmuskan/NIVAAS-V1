@@ -1,0 +1,642 @@
+{
+  "run_at": "20261215T235754Z",
+  "commit": "e872a6c-dirty",
+  "dataset": "knowledge_queries_v2.jsonl",
+  "dataset_sha256": "a6d2375e25a4",
+  "queries": 66,
+  "chunks": 23,
+  "corpus_version": "98259b8a3006",
+  "embed_model": "nomic-embed-text",
+  "embedding_dims": 768,
+  "results": {
+    "bm25": {
+      "hit@1": 0.6515,
+      "recall@3": 0.7273,
+      "mrr@5": 0.7265,
+      "ndcg@5": 0.7323,
+      "by_style": {
+        "colloquial": {
+          "hit@1": 0.381,
+          "recall@3": 0.3571,
+          "mrr@5": 0.4405,
+          "ndcg@5": 0.4332
+        },
+        "keyword": {
+          "hit@1": 0.9091,
+          "recall@3": 0.9318,
+          "mrr@5": 0.9318,
+          "ndcg@5": 0.9322
+        },
+        "natural": {
+          "hit@1": 0.6522,
+          "recall@3": 0.8696,
+          "mrr@5": 0.7913,
+          "ndcg@5": 0.8141
+        }
+      },
+      "latency_ms_p50": 0.065,
+      "latency_ms_p95": 0.19
+    },
+    "dense": {
+      "hit@1": 0.7576,
+      "recall@3": 0.8712,
+      "mrr@5": 0.8301,
+      "ndcg@5": 0.8357,
+      "by_style": {
+        "colloquial": {
+          "hit@1": 0.5714,
+          "recall@3": 0.6667,
+          "mrr@5": 0.696,
+          "ndcg@5": 0.6862
+        },
+        "keyword": {
+          "hit@1": 0.9091,
+          "recall@3": 0.9545,
+          "mrr@5": 0.9242,
+          "ndcg@5": 0.9318
+        },
+        "natural": {
+          "hit@1": 0.7826,
+          "recall@3": 0.9783,
+          "mrr@5": 0.8623,
+          "ndcg@5": 0.8802
+        }
+      },
+      "latency_ms_p50": 48.402,
+      "latency_ms_p95": 62.434
+    },
+    "hybrid": {
+      "hit@1": 0.697,
+      "recall@3": 0.8182,
+      "mrr@5": 0.7664,
+      "ndcg@5": 0.7653,
+      "by_style": {
+        "colloquial": {
+          "hit@1": 0.4286,
+          "recall@3": 0.5476,
+          "mrr@5": 0.5278,
+          "ndcg@5": 0.5078
+        },
+        "keyword": {
+          "hit@1": 0.8636,
+          "recall@3": 0.9545,
+          "mrr@5": 0.9015,
+          "ndcg@5": 0.9114
+        },
+        "natural": {
+          "hit@1": 0.7826,
+          "recall@3": 0.9348,
+          "mrr@5": 0.8551,
+          "ndcg@5": 0.8606
+        }
+      },
+      "latency_ms_p50": 60.644,
+      "latency_ms_p95": 86.282
+    }
+  },
+  "top1_misses": {
+    "bm25": [
+      {
+        "q": "what information do you store about each locality",
+        "top": [
+          "data_coverage#freshness"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "data available per area",
+        "top": [
+          "features#rent-per-square-foot"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "so what can you actually tell me about a neighbourhood?",
+        "top": [
+          "features#density-score-rental-activity"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "where does the amenity data come from",
+        "top": [
+          "features#student-score"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ]
+      },
+      {
+        "q": "do you know if there's a gym or a supermarket close by",
+        "top": [
+          "features#rent-score-affordability"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ]
+      },
+      {
+        "q": "which radius do you use for counting bus stops",
+        "top": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms",
+          "data_coverage#accessibility-feature-definitions"
+        ]
+      },
+      {
+        "q": "does the area flood during monsoon",
+        "top": [
+          "features#rent-per-square-foot"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      },
+      {
+        "q": "are these rents current or out of date",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "data_coverage#freshness"
+        ]
+      },
+      {
+        "q": "how is average rent computed",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "features#average-minimum-and-maximum-rent"
+        ]
+      },
+      {
+        "q": "cheapest and priciest flat in an area",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#average-minimum-and-maximum-rent"
+        ]
+      },
+      {
+        "q": "how many places are up for rent",
+        "top": [
+          "scoring#why-one-locality-ranks-above-another"
+        ],
+        "relevant": [
+          "features#inventory-score-availability",
+          "features#listing-count-and-property-count"
+        ]
+      },
+      {
+        "q": "how is the rent score calculated",
+        "top": [
+          "scoring#final-score-platform-composite"
+        ],
+        "relevant": [
+          "features#rent-score-affordability"
+        ]
+      },
+      {
+        "q": "why does a cheap area get a high rent score",
+        "top": [
+          "features#student-score"
+        ],
+        "relevant": [
+          "features#rent-score-affordability"
+        ]
+      },
+      {
+        "q": "is a dense area a busy, packed area?",
+        "top": [
+          "features#rent-per-square-foot"
+        ],
+        "relevant": [
+          "features#density-score-rental-activity"
+        ]
+      },
+      {
+        "q": "why is this area rated good for college kids",
+        "top": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ],
+        "relevant": [
+          "features#student-score",
+          "scoring#lifestyle-and-priority-mapping"
+        ]
+      },
+      {
+        "q": "how is the family score computed",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "features#family-score"
+        ]
+      },
+      {
+        "q": "family_score equal inventory",
+        "top": [
+          "scoring#final-score-platform-composite"
+        ],
+        "relevant": [
+          "features#family-score"
+        ]
+      },
+      {
+        "q": "which area gives the most space for the money",
+        "top": [
+          "features#home-mix-bhk-furnishing-property-type"
+        ],
+        "relevant": [
+          "features#rent-per-square-foot"
+        ]
+      },
+      {
+        "q": "are there many 1bhk places or mostly bigger ones",
+        "top": [
+          "features#inventory-score-availability"
+        ],
+        "relevant": [
+          "features#home-mix-bhk-furnishing-property-type"
+        ]
+      },
+      {
+        "q": "how is the NIVAAS score worked out",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "is the 90 out of 100 the same for everybody",
+        "top": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "how much does budget weigh in the match",
+        "top": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ],
+        "relevant": [
+          "scoring#budget-fit"
+        ]
+      },
+      {
+        "q": "do you account for travel time to my office",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "scoring#commute-bonus"
+        ]
+      }
+    ],
+    "dense": [
+      {
+        "q": "what information do you store about each locality",
+        "top": [
+          "features#listing-count-and-property-count"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "so what can you actually tell me about a neighbourhood?",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "where does the amenity data come from",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ]
+      },
+      {
+        "q": "do you know if there's a gym or a supermarket close by",
+        "top": [
+          "data_coverage#accessibility-feature-definitions"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ]
+      },
+      {
+        "q": "crime rate data",
+        "top": [
+          "features#density-score-rental-activity"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      },
+      {
+        "q": "does the area flood during monsoon",
+        "top": [
+          "scoring#commute-bonus"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      },
+      {
+        "q": "why do you show the number of listings next to rent",
+        "top": [
+          "features#listing-count-and-property-count"
+        ],
+        "relevant": [
+          "data_coverage#sample-size-and-reliability"
+        ]
+      },
+      {
+        "q": "how is average rent computed",
+        "top": [
+          "features#rent-per-square-foot"
+        ],
+        "relevant": [
+          "features#average-minimum-and-maximum-rent"
+        ]
+      },
+      {
+        "q": "how many places are up for rent",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#inventory-score-availability",
+          "features#listing-count-and-property-count"
+        ]
+      },
+      {
+        "q": "is a dense area a busy, packed area?",
+        "top": [
+          "scoring#commute-bonus"
+        ],
+        "relevant": [
+          "features#density-score-rental-activity"
+        ]
+      },
+      {
+        "q": "which area gives the most space for the money",
+        "top": [
+          "features#average-minimum-and-maximum-rent"
+        ],
+        "relevant": [
+          "features#rent-per-square-foot"
+        ]
+      },
+      {
+        "q": "what share of homes are apartments versus independent houses",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "features#home-mix-bhk-furnishing-property-type"
+        ]
+      },
+      {
+        "q": "are there many 1bhk places or mostly bigger ones",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "features#home-mix-bhk-furnishing-property-type"
+        ]
+      },
+      {
+        "q": "is the 90 out of 100 the same for everybody",
+        "top": [
+          "features#family-score"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "match score formula priority lifestyle weights",
+        "top": [
+          "scoring#lifestyle-and-priority-mapping"
+        ],
+        "relevant": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ]
+      },
+      {
+        "q": "do you account for travel time to my office",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "scoring#commute-bonus"
+        ]
+      }
+    ],
+    "hybrid": [
+      {
+        "q": "what information do you store about each locality",
+        "top": [
+          "scoring#why-one-locality-ranks-above-another"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "data available per area",
+        "top": [
+          "features#rent-per-square-foot"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "so what can you actually tell me about a neighbourhood?",
+        "top": [
+          "features#density-score-rental-activity"
+        ],
+        "relevant": [
+          "data_coverage#what-nivaas-has-data-for"
+        ]
+      },
+      {
+        "q": "where does the amenity data come from",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ]
+      },
+      {
+        "q": "do you know if there's a gym or a supermarket close by",
+        "top": [
+          "scoring#budget-fit"
+        ],
+        "relevant": [
+          "data_coverage#accessibility-data-metro-bus-hospitals-schools-restaurants-parks-grocery-gyms"
+        ]
+      },
+      {
+        "q": "crime rate data",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      },
+      {
+        "q": "does the area flood during monsoon",
+        "top": [
+          "scoring#commute-bonus"
+        ],
+        "relevant": [
+          "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+        ]
+      },
+      {
+        "q": "are these rents current or out of date",
+        "top": [
+          "features#average-minimum-and-maximum-rent"
+        ],
+        "relevant": [
+          "data_coverage#freshness"
+        ]
+      },
+      {
+        "q": "how is average rent computed",
+        "top": [
+          "features#rent-per-square-foot"
+        ],
+        "relevant": [
+          "features#average-minimum-and-maximum-rent"
+        ]
+      },
+      {
+        "q": "cheapest and priciest flat in an area",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#average-minimum-and-maximum-rent"
+        ]
+      },
+      {
+        "q": "how many places are up for rent",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#inventory-score-availability",
+          "features#listing-count-and-property-count"
+        ]
+      },
+      {
+        "q": "is a dense area a busy, packed area?",
+        "top": [
+          "scoring#commute-bonus"
+        ],
+        "relevant": [
+          "features#density-score-rental-activity"
+        ]
+      },
+      {
+        "q": "why is this area rated good for college kids",
+        "top": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ],
+        "relevant": [
+          "features#student-score",
+          "scoring#lifestyle-and-priority-mapping"
+        ]
+      },
+      {
+        "q": "which area gives the most space for the money",
+        "top": [
+          "scoring#commute-bonus"
+        ],
+        "relevant": [
+          "features#rent-per-square-foot"
+        ]
+      },
+      {
+        "q": "are there many 1bhk places or mostly bigger ones",
+        "top": [
+          "data_coverage#sample-size-and-reliability"
+        ],
+        "relevant": [
+          "features#home-mix-bhk-furnishing-property-type"
+        ]
+      },
+      {
+        "q": "how is the NIVAAS score worked out",
+        "top": [
+          "data_coverage#what-nivaas-has-data-for"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "is the 90 out of 100 the same for everybody",
+        "top": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ],
+        "relevant": [
+          "scoring#final-score-platform-composite"
+        ]
+      },
+      {
+        "q": "match score formula priority lifestyle weights",
+        "top": [
+          "scoring#lifestyle-and-priority-mapping"
+        ],
+        "relevant": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ]
+      },
+      {
+        "q": "how much does budget weigh in the match",
+        "top": [
+          "scoring#recommendation-engine-personalised-ranking"
+        ],
+        "relevant": [
+          "scoring#budget-fit"
+        ]
+      },
+      {
+        "q": "do you account for travel time to my office",
+        "top": [
+          "data_coverage#known-limitations-and-caveats"
+        ],
+        "relevant": [
+          "scoring#commute-bonus"
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,55 @@
 # Changelog
 
-## Unreleased (release sprint)
+## Unreleased (v3, 2026-12-28; branch `feature/nivbot-planner-release-hardening`)
+
+Not deployed. No database change is needed.
+
+- Find: a guided journey with a destination search and up to two priorities. Results show a match label, a
+  one-sentence reason and measured highlights.
+- Recommendation engine: `POST /recommend` accepts `priorities` (at most two), `destination_id` and
+  `destination_text`. Food, parks and essentials use mapped-amenity percentiles, neutral 50 when unmeasured. Weights
+  are unchanged, and so are rankings for requests with a single `priority`.
+- New endpoints: `GET /places/search`, `GET /places/geocode` (OpenStreetMap Nominatim, only on request, rate-limited
+  and cached; `GEOCODER_PROVIDER=off` disables it) and `GET /localities/{name}/amenities`.
+- Locality pages: a map of real OpenStreetMap places with categories and radius, and the date of each source. Explore
+  uses cards with amenity filters; Compare lists the main differences.
+- Reference points come from `backend/app/data/locality_anchors.json` when the database has no anchors.
+- NivBot: explains questionnaire results from the same inputs as the ranking, and returns a concise `presentation` of
+  the validated answer. It no longer repeats the legacy highlight tags.
+- Data: a rehearsed package to load accessibility and amenity data into production (docs/07_DEPLOYMENT.md §2.6). Not
+  run.
+- Docs: corrected the production state. Production holds no accessibility values; the earlier figures were
+  the local database's.
+- Without accessibility data (production today): NivBot no longer marks its own ranking explanations as unverified
+  when an amenity priority was chosen; locality pages say the amenity data is not loaded instead of blaming the
+  locality's position; Explore withholds amenity filters that could only return nothing; Find says when an amenity
+  priority could not affect the order.
+- NivBot: the small-sample note on high-budget recommendations now cites its evidence.
+- Checks on 2026-12-28: backend 888 passed, 1 skipped; frontend 55 passed; lint, type check and build pass.
+
+## Unreleased (branch commits, 2026-12-17 to 2026-12-23)
+
+- Frontend: photographic visual identity restored.
+- `GET /data/freshness` reports a source as unavailable, with the reason, when a table or column is missing, instead
+  of failing on production's schema.
+- Dependencies: `requirements.txt` pins every production package; pytest moved to `requirements-dev.txt`.
+
+## Unreleased (V1 final completion, 2026-12-16; branch `feature/nivbot-planner-release-hardening`)
+
+- Data: migration 007 stores missing property coordinates as NULL instead of a `(0, 0)` placeholder, with checks
+  that keep latitude, longitude and geometry in step and refuse `(0, 0)`; the core load refuses a database
+  without it. Applied and rehearsed locally only; production unchanged (docs/07_DEPLOYMENT.md §2.2).
+- Feature store: `backend/app/feature_engineering/pipeline.py` is the single, documented order. Running any stage
+  refreshes everything derived from it in one transaction ending with a consistency/staleness check; a failure
+  rolls everything back. Formulas unchanged; all 183 stored scores reproduce exactly.
+- NivBot: methodology questions phrased without a score word ("what goes into a recommendation?") route to
+  methodology; BM25 falls back to stemmed matching only when no exact word matches; dense retrieval falls back to
+  BM25 when Ollama is down; explicit house numbers are masked in outbound prompts.
+- Frontend: a "Checked" note on answers that passed validation and cite at least one source.
+- Evaluation: `eval/datasets/methodology_v1.jsonl` (dev/test split) and `eval/run_methodology_eval.py`.
+- Docs: database integrity audit, deployment release order and push behaviour, README and evidence refreshed.
+
+## Earlier (release sprint)
 
 - NivBot defaults to deterministic mode (`LLM_PROVIDER=none`): no model, API key or outbound request is needed;
   an external provider is used only when chosen explicitly. `/nivbot/status` reports the mode.

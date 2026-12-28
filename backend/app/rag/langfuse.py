@@ -64,6 +64,11 @@ def to_events(record: dict[str, Any]) -> list[dict[str, Any]]:
             body["model"] = span.get("model")
             body["usage"] = {"input": span.get("prompt_tokens"), "output": span.get("completion_tokens"),
                              "unit": "TOKENS"}
+        elif span["name"] == "query_planning" and span.get("planner_called"):
+            kind = "generation-create"
+            body["model"] = span.get("planner_model")
+            body["usage"] = {"input": span.get("planner_prompt_tokens"),
+                             "output": span.get("planner_completion_tokens"), "unit": "TOKENS"}
         events.append({"id": f"{tid}-{i}-ev", "type": kind, "timestamp": _iso(t0, start), "body": body})
     return events
 

@@ -2,11 +2,21 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AnswerBody, Sources } from "@/components/nivbot/AnswerBody";
 import { followUps, starterQuestions } from "@/components/nivbot/suggestions";
-import { ApiError, askNivBot, type NivBotEvidence, type NivBotState } from "@/lib/api";
+import { ApiError, askNivBot, type NivBotEvidence, type NivBotPresentation, type NivBotState } from "@/lib/api";
+import { fallbackNote } from "@/lib/format";
 
 type Message =
     | { role: "user"; text: string }
-    | { role: "bot"; text: string; citations: NivBotEvidence[]; suggestions: string[] }
+    | {
+          role: "bot";
+          text: string;
+          citations: NivBotEvidence[];
+          presentation: NivBotPresentation | null;
+          suggestions: string[];
+          grounded: boolean;
+          unavailable: string[];
+          fallbackReason: string | null;
+      }
     | { role: "error"; text: string; retry: string };
 
 const MAX_QUESTION = 500;
@@ -85,7 +95,16 @@ export function NivBot({
             setState(response.state);
             setMessages((m) => [
                 ...m,
-                { role: "bot", text: response.answer, citations: response.citations, suggestions: followUps(response) },
+                {
+                    role: "bot",
+                    text: response.answer,
+                    citations: response.citations,
+                    presentation: response.presentation ?? null,
+                    suggestions: followUps(response),
+                    grounded: response.grounded,
+                    unavailable: response.unavailable,
+                    fallbackReason: response.fallback_reason,
+                },
             ]);
         } catch (error) {
             if (controller.signal.aborted) return;
@@ -156,8 +175,14 @@ export function NivBot({
                                     </p>
                                 ) : m.role === "bot" ? (
                                     <div className="text-body-sm leading-relaxed text-text-secondary">
-                                        <AnswerBody text={m.text} citations={m.citations} />
+                                        <AnswerBody text={m.text} citations={m.citations} presentation={m.presentation} />
                                         <Sources citations={m.citations} />
+                                        <AnswerStatus
+                                            grounded={m.grounded}
+                                            citations={m.citations}
+                                            unavailable={m.unavailable}
+                                            fallbackReason={m.fallbackReason}
+                                        />
                                     </div>
                                 ) : (
                                     <div role="alert" className="rounded border border-danger/40 px-3 py-2 text-body-sm">
@@ -224,5 +249,52 @@ export function NivBot({
                 {open ? "Close NivBot" : "Ask NivBot"}
             </button>
         </>
+    );
+}
+
+/**
+ * Answer status from the backend: never a confidence figure, only what the server checked.
+ * "Checked" needs both the server's validation (every figure and citation matched the evidence:
+ * `grounded`) and at least one cited source, or, when a topic is not covered, at least one cited
+ * data value. An answer with nothing to check (a greeting, an out-of-scope reply, "no data on
+ * deposits") passes validation trivially and gets no label.
+ */
+function AnswerStatus({
+    grounded,
+    citations,
+    unavailable,
+    fallbackReason,
+}: {
+    grounded: boolean;
+    citations: NivBotEvidence[];
+    unavailable: string[];
+    fallbackReason: string | null;
+}) {
+    const note = fallbackNote(fallbackReason);
+    // A "no data on X" answer cites only the gap and the coverage note: nothing to check.
+    const sources = citations.filter((c) => c.kind !== "unavailable");
+    const data = sources.filter((c) => c.kind !== "knowledge");
+    const checked = grounded && (unavailable.length === 0 ? sources.length > 0 : data.length > 0);
+    if (!checked && grounded && !note && unavailable.length === 0) return null;
+    return (
+        <div className="mt-2 space-y-1 text-caption font-normal">
+            {checked && (
+                <p role="note" className="text-text-tertiary">
+                    <span aria-hidden="true">✓ </span>
+                    Checked: every figure in this answer matches the cited NIVAAS data
+                    {unavailable.length > 0 ? " (partly covered, see below)" : ""}.
+                </p>
+            )}
+            {!grounded && (
+                <p role="note" className="rounded border border-brass-500/50 px-2 py-1 text-brass-500">
+                    Not verified: parts of this answer could not be matched to NIVAAS data. Check the figures before
+                    relying on them.
+                </p>
+            )}
+            {unavailable.length > 0 && (
+                <p className="text-text-tertiary">Not covered by NIVAAS data: {unavailable.join(", ")}.</p>
+            )}
+            {note && <p className="text-text-tertiary">{note}</p>}
+        </div>
     );
 }

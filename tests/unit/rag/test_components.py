@@ -1,3 +1,4 @@
+import pytest
 import time
 
 from backend.app.rag.knowledge import KnowledgeBase, load_chunks
@@ -16,6 +17,33 @@ def test_knowledge_corpus_loads_and_bm25_finds_formula():
     assert top.chunk.chunk_id.startswith("data_coverage#accessibility-data")
     top = kb.search("walkability data coverage not available", k=1)[0]
     assert top.chunk.chunk_id == "data_coverage#safety-cleanliness-water-walkability-traffic-and-pollution"
+
+
+def test_bm25_falls_back_to_stems_only_when_no_exact_word_matches():
+    from backend.app.rag.knowledge import stem, tokenize
+
+    assert {stem(w) for w in ("score", "scores", "scoring", "scored")} == {"scor"}
+    assert stem("recommendations") == stem("recommended") == "recommend"
+    assert "calculated" in tokenize("how is the rent score worked out")  # not the work-area sections
+    kb = KnowledgeBase()
+    # no section contains "scoring" or "method" verbatim: the stem index answers
+    hits = kb.search("What is the scoring method?", k=2)
+    assert hits and hits[0].chunk.chunk_id == "scoring#final-score-platform-composite"
+
+
+@pytest.mark.parametrize("method", ["dense", "hybrid"])
+def test_optional_dense_retrieval_falls_back_to_bm25_without_ollama(method):
+    from backend.app.rag.knowledge import OllamaEmbedder
+
+    kb = KnowledgeBase(embedder=OllamaEmbedder("http://127.0.0.1:9", "nomic-embed-text", timeout=0.5))
+    hits = kb.search("how is the final score calculated", k=2, method=method)
+    assert hits and all(h.method == "bm25" for h in hits)
+
+
+def test_bm25_is_the_default_retriever():
+    from backend.app.config import Settings
+
+    assert Settings().RAG_KNOWLEDGE_RETRIEVER == "bm25"
 
 
 def test_knowledge_documents_density_is_not_crowding():
@@ -79,3 +107,27 @@ def test_user_facing_knowledge_text_has_no_code_paths():
     assert any("Source:" in c.text for c in chunks)  # the notes keep their provenance lines
     for c in chunks:
         assert not re.search(r"\.py\b|backend/|Source:", knowledge_text(c.text)), c.chunk_id
+
+
+# --- citation source labels (moved from the frontend, which now renders source_label) ---
+
+def _label(kind: str, source: str) -> str:
+    from backend.app.rag.evidence import Evidence
+    return Evidence("E1", kind, "g", "Alpha", "f", "l", 1, "1", source).source_label()
+
+
+def test_source_label_is_plain_language_and_hides_table_names():
+    assert _label("feature", "feature_store.locality_feature (OpenStreetMap, access-v1)") == "OpenStreetMap, mapped places"
+    assert _label("engine", "recommendation_engine (x.py)") == "NIVAAS recommendation engine"
+    assert _label("feature", "recommendation_engine.score") == "NIVAAS recommendation engine"
+    assert _label("knowledge", "docs/05.md#x") == "NIVAAS methodology notes"
+    assert _label("derived", "computed") == "Calculated from the cited figures"
+    assert _label("city_stat", "core.listing") == "NIVAAS listing sample, all localities"
+    assert _label("feature", "feature_store.locality_feature") == "NIVAAS listing sample"
+
+
+def test_public_adds_source_label_only_when_asked():
+    from backend.app.rag.evidence import Evidence
+    e = Evidence("E1", "feature", "rent", "Alpha", "avg_rent", "average rent", 1, "1", "feature_store.x")
+    assert "source_label" not in e.public()  # the LLM prompt context is unchanged
+    assert e.public(with_label=True)["source_label"] == "NIVAAS listing sample"

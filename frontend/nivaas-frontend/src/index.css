@@ -65,6 +65,12 @@
     scroll-behavior: smooth;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
   body {
     background-color: theme("colors.ink.DEFAULT");
     color: theme("colors.text.primary");
@@ -113,6 +119,60 @@
 
   .btn-secondary {
     @apply inline-flex items-center justify-center rounded-sm border border-line-dark px-4 py-2 text-body-sm text-text-primary transition-colors hover:border-signal-300 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  /* ---- The original NIVAAS journey (b65e471): the classes it used but never defined ---- */
+
+  /* Darkening veil over a photograph so text stays legible (bottom heavier). */
+  .veil {
+    background: linear-gradient(180deg, rgba(11, 14, 20, 0.55) 0%, rgba(11, 14, 20, 0.45) 40%, rgba(11, 14, 20, 0.88) 100%);
+  }
+
+  /* Wide-tracked small capitals for eyebrows and step numbers. */
+  .track-wide {
+    @apply font-sans font-medium uppercase;
+    letter-spacing: 0.32em;
+  }
+
+  /* The dusk gradient of the original call-to-action buttons and headline accent. */
+  .btn-dusk {
+    @apply inline-flex items-center justify-center rounded-full px-9 py-3.5 text-[0.7rem] text-white transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-30;
+    background-image: linear-gradient(100deg, #1f7a5c 0%, #3f8f6f 45%, #c9a24b 100%);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+
+  .text-dusk-gradient {
+    background-image: linear-gradient(100deg, #6fc5a0 0%, #e4ce94 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Preference chips of the questionnaire. */
+  .chip {
+    @apply rounded-full border border-white/20 bg-black/40 px-6 py-3.5 text-body-sm text-text-secondary backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-black/60 hover:text-text-primary;
+  }
+
+  .chip[aria-pressed="true"],
+  .chip[aria-checked="true"] {
+    @apply border-signal-300 bg-signal-500/60 text-text-primary ring-1 ring-signal-300;
+  }
+
+  /* Selection must not rely on colour alone. */
+  .chip[aria-pressed="true"]::before,
+  .chip[aria-checked="true"]::before {
+    content: "✓";
+    @apply mr-2 font-medium;
+  }
+
+  .chip:disabled {
+    @apply cursor-not-allowed opacity-35 hover:translate-y-0 hover:bg-black/40 hover:text-text-secondary;
+  }
+
+  /* Translucent glass panel over photographs. */
+  .glass {
+    @apply rounded-3xl border border-white/10 bg-black/55 backdrop-blur-md;
   }
 }
 

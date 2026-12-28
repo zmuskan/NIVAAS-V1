@@ -1,0 +1,215 @@
+{
+ "summary": {
+  "split": "test",
+  "label": "final",
+  "cases": 18,
+  "methodology_cases": 12,
+  "route_correct": 8,
+  "retrieval_correct": 6,
+  "negative_cases": 6,
+  "false_positive_routes": 0
+ },
+ "rows": [
+  {
+   "id": "mt01",
+   "split": "test",
+   "q": "Could you tell me how the recommendations are put together?",
+   "expect": "methodology",
+   "intent": "out_of_scope",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "mt02",
+   "split": "test",
+   "q": "What goes into the NIVAAS score?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "data_coverage#what-nivaas-has-data-for",
+    "scoring#final-score-platform-composite"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mt03",
+   "split": "test",
+   "q": "Does my budget affect which areas rank first?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#recommendation-engine-personalised-ranking",
+    "scoring#budget-fit",
+    "data_coverage#known-limitations-and-caveats"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mt04",
+   "split": "test",
+   "q": "What is the method behind the ranking?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#recommendation-engine-personalised-ranking",
+    "features#listing-count-and-property-count"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mt05",
+   "split": "test",
+   "q": "How much does the work area bonus add?",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "mt06",
+   "split": "test",
+   "q": "What determines a locality's score?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#recommendation-engine-personalised-ranking",
+    "scoring#why-one-locality-ranks-above-another"
+   ],
+   "route_ok": true,
+   "retrieval_ok": false
+  },
+  {
+   "id": "mt07",
+   "split": "test",
+   "q": "Explain how you choose which neighbourhoods to suggest.",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "mt08",
+   "split": "test",
+   "q": "Is the student score based on rent?",
+   "expect": "methodology",
+   "intent": "recommendation",
+   "chunks": [],
+   "route_ok": false,
+   "retrieval_ok": false
+  },
+  {
+   "id": "mt09",
+   "split": "test",
+   "q": "What is the weighting of the match score components?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#why-one-locality-ranks-above-another",
+    "scoring#recommendation-engine-personalised-ranking"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mt10",
+   "split": "test",
+   "q": "How does the family lifestyle option change the ranking?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "features#family-score",
+    "scoring#lifestyle-and-priority-mapping"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mt11",
+   "split": "test",
+   "q": "Which inputs feed the recommendation?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#recommendation-engine-personalised-ranking",
+    "features#inventory-score-availability"
+   ],
+   "route_ok": true,
+   "retrieval_ok": true
+  },
+  {
+   "id": "mt12",
+   "split": "test",
+   "q": "Is budget used for ranking or only for filtering?",
+   "expect": "methodology",
+   "intent": "methodology",
+   "chunks": [
+    "scoring#recommendation-engine-personalised-ranking",
+    "data_coverage#known-limitations-and-caveats"
+   ],
+   "route_ok": true,
+   "retrieval_ok": false
+  },
+  {
+   "id": "nt01",
+   "split": "test",
+   "q": "Find me a 2BHK area under 25k for a couple",
+   "expect": "other",
+   "intent": "recommendation",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "nt02",
+   "split": "test",
+   "q": "How many listings does Bellandur have?",
+   "expect": "other",
+   "intent": "locality_overview",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "nt03",
+   "split": "test",
+   "q": "Why did Koramangala get a higher score than Jayanagar?",
+   "expect": "other",
+   "intent": "ranking_explanation",
+   "chunks": [
+    "scoring#final-score-platform-composite"
+   ],
+   "false_positive": false
+  },
+  {
+   "id": "nt04",
+   "split": "test",
+   "q": "What are the hospitals like in Malleshwaram?",
+   "expect": "other",
+   "intent": "locality_overview",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "nt05",
+   "split": "test",
+   "q": "Which locality has the most listings?",
+   "expect": "other",
+   "intent": "ranking",
+   "chunks": [],
+   "false_positive": false
+  },
+  {
+   "id": "nt06",
+   "split": "test",
+   "q": "Recommend quiet areas for a family with a budget of 40000",
+   "expect": "other",
+   "intent": "recommendation",
+   "chunks": [],
+   "false_positive": false
+  }
+ ]
+}

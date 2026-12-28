@@ -24,8 +24,11 @@ class PropertyRepository:
             p.bathrooms,
             p.area_sqft,
             p.furnishing_status,
-            p.latitude,
-            p.longitude,
+            -- The listing source has no coordinates. Migration 007 stores that as NULL; a database
+            -- without it (production) still holds the old (0, 0) placeholder. Either way the API
+            -- reports missing, never a position.
+            CASE WHEN p.latitude = 0 AND p.longitude = 0 THEN NULL ELSE p.latitude END AS latitude,
+            CASE WHEN p.latitude = 0 AND p.longitude = 0 THEN NULL ELSE p.longitude END AS longitude,
 
             li.listing_id,
             li.rent_amount,
@@ -117,9 +120,9 @@ class PropertyRepository:
 
         query = self.BASE_QUERY + """
         WHERE
-            (%s IS NULL OR li.rent_amount >= %s)
-        AND (%s IS NULL OR li.rent_amount <= %s)
-        AND (%s IS NULL OR p.bhk = %s)
+            (%s::numeric IS NULL OR li.rent_amount >= %s::numeric)
+        AND (%s::numeric IS NULL OR li.rent_amount <= %s::numeric)
+        AND (%s::smallint IS NULL OR p.bhk = %s::smallint)
 
         ORDER BY li.rent_amount
         """
@@ -149,7 +152,7 @@ class PropertyRepository:
         query = self.BASE_QUERY + """
         WHERE
             li.rent_amount <= %s
-            AND (%s IS NULL OR p.bhk = %s)
+            AND (%s::smallint IS NULL OR p.bhk = %s::smallint)
 
         ORDER BY
             li.rent_amount ASC,

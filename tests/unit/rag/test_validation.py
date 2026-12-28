@@ -194,3 +194,61 @@ def test_engine_order_check_handles_names_inside_longer_names():
     bad = validate_answer("#1 Whitefield [E3]\n#2 Mahadevapura [E1]\n#3 Whitefield Hope Farm Junction [E2]", ev,
                           gazetteer=GAZ)
     assert "engine ranking order changed" in bad.issues
+
+
+def _note_evidence():
+    ev = EvidenceSet()
+    ev.add("knowledge", "methodology", None, "data_coverage#defs",
+           "Accessibility feature definitions (data_coverage#defs)", None,
+           "metro_stations_1km (metro); bus_stops_500m; parks_1km (parks); gyms_1km.", "knowledge/data_coverage.md")
+    ev.add("knowledge", "methodology", None, "data_coverage#gaps", "Safety and walkability (data_coverage#gaps)",
+           None, "Counts of parks or bus stops are not a measure of walkability or greenery.",
+           "knowledge/data_coverage.md")
+    return ev
+
+
+def test_quoting_a_methodology_note_is_not_a_topic_claim():
+    ans = ("Accessibility feature definitions: metro_stations_1km (metro); bus_stops_500m; parks_1km (parks); "
+           "gyms_1km. Counts of parks or bus stops are not a measure of walkability or greenery. [K2]")
+    res = validate_answer(ans, _note_evidence(), gazetteer=GAZ)
+    assert res.passed, res.issues
+
+
+def test_a_note_does_not_ground_claims_about_a_locality_or_unmeasured_topics():
+    # names a locality: a methodology note holds no value for Koramangala
+    named = validate_answer("Koramangala has good metro and park access [K1].", _note_evidence(), gazetteer=GAZ)
+    assert "metro" in named.unsupported_topics and "parks" in named.unsupported_topics
+    # cites the note but is not a quote of it: unmeasured topics are still unsupported
+    loose = validate_answer("The city is walkable and well served by buses [K2].", _note_evidence(), gazetteer=GAZ)
+    assert "walkability" in loose.unsupported_topics
+    # without a gazetteer, no exemption is made
+    assert not validate_answer("Metro access is defined by metro_stations_1km [K1].", _note_evidence()).passed
+
+
+def _engine_evidence():
+    ev = EvidenceSet()
+    ev.add("constraint", "engine", None, "engine_inputs", "inputs", None,
+           "priorities: affordable rent and food options nearby", "engine")
+    ev.add("engine", "engine", "Hsr Layout", "engine_explanation", "why", None,
+           "Rent fits your budget and food options are not yet mapped here", "engine")
+    return ev
+
+
+def test_quoting_the_users_own_search_is_not_an_amenity_claim():
+    ev = _engine_evidence()
+    quoted = "Your search: priorities: affordable rent and food options nearby [E1]."
+    assert validate_answer(quoted, ev, gazetteer=GAZ).unsupported_topics == []
+    # Citing the search does not license a claim of its own.
+    claim = "Hsr Layout has great restaurants [E1]."
+    assert validate_answer(claim, ev, gazetteer=GAZ).unsupported_topics == ["restaurants"]
+    both = "Your search: priorities: affordable rent and food options nearby, and it has great parks [E1]."
+    assert validate_answer(both, ev, gazetteer=GAZ).unsupported_topics == ["parks"]
+
+
+def test_not_yet_mapped_acknowledges_missing_data():
+    ev = _engine_evidence()
+    ev.add("unavailable", "unavailable", "Hsr Layout", "unavailable:restaurants", "restaurants data", None,
+           "Restaurants data is not available for Hsr Layout", "fs")
+    res = validate_answer("Hsr Layout: Rent fits your budget and food options are not yet mapped here [E2].", ev,
+                          gazetteer=GAZ)
+    assert res.passed, res.issues

@@ -4,12 +4,14 @@ import pandas as pd
 import psycopg
 
 from backend.app.config import settings
+from backend.app.write_guard import require_local_database
 
 
 def load(csv_file: str, amenity_type: str):
 
     df = pd.read_csv(csv_file)
 
+    require_local_database(settings.DATABASE_URL, script=__file__)
     conn = psycopg.connect(settings.DATABASE_URL)
 
     with conn.cursor() as cur:

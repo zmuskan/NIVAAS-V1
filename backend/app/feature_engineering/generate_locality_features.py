@@ -1,179 +1,170 @@
-from backend.app.database import (
-    init_pool,
-    close_pool,
-    get_connection,
-)
+"""Base locality features from the listings: rent statistics, counts and centroids.
+
+First stage of backend/app/feature_engineering/pipeline.py. It deletes and rewrites only
+the features it computes (BASE_FEATURES). Every score derived from them is recomputed in
+the same transaction by the stages downstream, so running this module on its own can no
+longer leave the derived scores stale or remove another feature group.
+"""
+
+from backend.app.feature_engineering import pipeline
+from backend.app.feature_engineering.pipeline import BASE_FEATURES
+
+STAGE = "generate_locality_features"
 
 
-def generate_locality_features():
+def write(cur) -> int:
+    """Delete and rewrite the base features on ``cur``; no commit. Returns rows written."""
+    written = 0
+    print("Clearing old base features...")
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
+    cur.execute("DELETE FROM feature_store.locality_feature WHERE feature_name = ANY(%s)",
+                (list(BASE_FEATURES),))
 
-            print("Clearing old features...")
+    print("avg_rent")
 
-            # Clear every feature this pipeline family regenerates, but keep
-            # the OSM accessibility features (elt.features.accessibility):
-            # they are recomputed by their own pipeline from different
-            # source data, and wiping them here would leave them missing
-            # until that pipeline happens to run again.
-            cur.execute("SELECT to_regclass('feature_store.feature_definition') IS NOT NULL")
-            if cur.fetchone()[0]:
-                cur.execute("""
-                    DELETE FROM feature_store.locality_feature
-                    WHERE feature_name NOT IN (
-                        SELECT feature_name
-                        FROM feature_store.feature_definition
-                        WHERE methodology_version LIKE 'access-%'
-                    );
-                """)
-            else:  # database without migration 004: no accessibility features exist
-                cur.execute("DELETE FROM feature_store.locality_feature;")
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            p.locality_id,
+            'avg_rent',
+            AVG(l.rent_amount)::DOUBLE PRECISION
+        FROM core.property p
+        JOIN core.listing l
+            ON p.property_id = l.property_id
+        GROUP BY p.locality_id;
+    """)
+    written += cur.rowcount
 
-            print("avg_rent")
+    print("min_rent")
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    p.locality_id,
-                    'avg_rent',
-                    AVG(l.rent_amount)::DOUBLE PRECISION
-                FROM core.property p
-                JOIN core.listing l
-                    ON p.property_id = l.property_id
-                GROUP BY p.locality_id;
-            """)
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            p.locality_id,
+            'min_rent',
+            MIN(l.rent_amount)::DOUBLE PRECISION
+        FROM core.property p
+        JOIN core.listing l
+            ON p.property_id = l.property_id
+        GROUP BY p.locality_id;
+    """)
+    written += cur.rowcount
 
-            print("min_rent")
+    print("max_rent")
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    p.locality_id,
-                    'min_rent',
-                    MIN(l.rent_amount)::DOUBLE PRECISION
-                FROM core.property p
-                JOIN core.listing l
-                    ON p.property_id = l.property_id
-                GROUP BY p.locality_id;
-            """)
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            p.locality_id,
+            'max_rent',
+            MAX(l.rent_amount)::DOUBLE PRECISION
+        FROM core.property p
+        JOIN core.listing l
+            ON p.property_id = l.property_id
+        GROUP BY p.locality_id;
+    """)
+    written += cur.rowcount
 
-            print("max_rent")
+    print("listing_count")
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    p.locality_id,
-                    'max_rent',
-                    MAX(l.rent_amount)::DOUBLE PRECISION
-                FROM core.property p
-                JOIN core.listing l
-                    ON p.property_id = l.property_id
-                GROUP BY p.locality_id;
-            """)
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            p.locality_id,
+            'listing_count',
+            COUNT(*)::DOUBLE PRECISION
+        FROM core.property p
+        JOIN core.listing l
+            ON p.property_id = l.property_id
+        GROUP BY p.locality_id;
+    """)
+    written += cur.rowcount
 
-            print("listing_count")
+    print("property_count")
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    p.locality_id,
-                    'listing_count',
-                    COUNT(*)::DOUBLE PRECISION
-                FROM core.property p
-                JOIN core.listing l
-                    ON p.property_id = l.property_id
-                GROUP BY p.locality_id;
-            """)
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            locality_id,
+            'property_count',
+            COUNT(*)::DOUBLE PRECISION
+        FROM core.property
+        GROUP BY locality_id;
+    """)
+    written += cur.rowcount
 
-            print("property_count")
+    print("centroid_lat")
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    locality_id,
-                    'property_count',
-                    COUNT(*)::DOUBLE PRECISION
-                FROM core.property
-                GROUP BY locality_id;
-            """)
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            locality_id,
+            'centroid_lat',
+            AVG(latitude)::DOUBLE PRECISION
+        FROM core.property
+        WHERE latitude IS NOT NULL
+          AND latitude <> 0
+        GROUP BY locality_id;
+    """)
+    written += cur.rowcount
 
-            print("centroid_lat")
+    print("centroid_lon")
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    locality_id,
-                    'centroid_lat',
-                    AVG(latitude)::DOUBLE PRECISION
-                FROM core.property
-                WHERE latitude IS NOT NULL
-                  AND latitude <> 0
-                GROUP BY locality_id;
-            """)
+    cur.execute("""
+        INSERT INTO feature_store.locality_feature
+        (
+            locality_id,
+            feature_name,
+            feature_value
+        )
+        SELECT
+            locality_id,
+            'centroid_lon',
+            AVG(longitude)::DOUBLE PRECISION
+        FROM core.property
+        WHERE longitude IS NOT NULL
+          AND longitude <> 0
+        GROUP BY locality_id;
+    """)
+    written += cur.rowcount
 
-            print("centroid_lon")
+    return written
 
-            cur.execute("""
-                INSERT INTO feature_store.locality_feature
-                (
-                    locality_id,
-                    feature_name,
-                    feature_value
-                )
-                SELECT
-                    locality_id,
-                    'centroid_lon',
-                    AVG(longitude)::DOUBLE PRECISION
-                FROM core.property
-                WHERE longitude IS NOT NULL
-                  AND longitude <> 0
-                GROUP BY locality_id;
-            """)
 
-            print("metro_count skipped")
-
-        conn.commit()
-
-    print("Done")
+def generate_locality_features() -> dict[str, int]:
+    """Refresh the base features and every score derived from them, in one transaction."""
+    return pipeline.refresh(STAGE)
 
 
 if __name__ == "__main__":
-
-    init_pool()
-
-    try:
-        generate_locality_features()
-
-    finally:
-        close_pool()
+    pipeline.run_stage_cli(STAGE)

@@ -29,6 +29,7 @@ import argparse
 import re
 import hashlib
 import json
+import math
 import statistics
 import subprocess
 import sys
@@ -55,7 +56,11 @@ RESULTS = ROOT / "eval" / "results"
 
 def git_commit() -> str:
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+        head = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+        # Uncommitted changes to tracked files mean HEAD alone does not identify the code that ran.
+        dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
+                                        text=True).strip()
+        return f"{head}-dirty" if dirty else head
     except Exception:
         return "unknown"
 
@@ -210,36 +215,55 @@ def run_dataset(settings: Settings) -> dict:
             "turns": rows, "cases": len(cases)}
 
 
-def run_knowledge(settings: Settings) -> dict:
+def run_knowledge(settings: Settings, dataset: Path = KNOWLEDGE_SET) -> dict:
+    """BM25 vs dense vs hybrid on labelled queries: hit@1, recall@3, MRR@5, nDCG@5, per query style.
+
+    Local only: dense vectors come from the Ollama embedding model on this machine.
+    """
     from backend.app.rag.knowledge import KnowledgeBase, OllamaEmbedder
 
-    queries = [json.loads(line) for line in KNOWLEDGE_SET.read_text(encoding="utf-8").splitlines() if line.strip()]
+    queries = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
     embedder = OllamaEmbedder(settings.OLLAMA_BASE_URL, settings.OLLAMA_EMBED_MODEL)
     kb = KnowledgeBase(embedder=embedder)
-    methods = ["bm25"]
+    methods, dims = ["bm25"], None
     try:
         kb.search_dense("warm up", k=1)  # embeds the corpus once
+        dims = len(kb._vectors()[0])
         methods += ["dense", "hybrid"]
     except Exception as exc:  # Ollama not running: report BM25 only
         print(f"dense retrieval unavailable ({type(exc).__name__}); evaluating BM25 only")
-    out = {}
+
+    def ndcg5(ids: list[str], rel: set[str]) -> float:
+        dcg = sum(1.0 / math.log2(i + 2) for i, cid in enumerate(ids[:5]) if cid in rel)
+        ideal = sum(1.0 / math.log2(i + 2) for i in range(min(len(rel), 5)))
+        return dcg / ideal if ideal else 0.0
+
+    out, misses = {}, {}
     for method in methods:
-        r1 = r3 = rr = 0.0
-        lat = []
+        rows, lat = [], []
         for item in queries:
             t0 = time.perf_counter()
             hits = kb.search(item["q"], k=5, method=method)
             lat.append((time.perf_counter() - t0) * 1000)
             ids = [h.chunk.chunk_id for h in hits]
             rel = set(item["relevant"])
-            r1 += 1.0 if ids[:1] and ids[0] in rel else 0.0
-            r3 += len(rel & set(ids[:3])) / len(rel)
             rank = next((i + 1 for i, cid in enumerate(ids) if cid in rel), None)
-            rr += 1.0 / rank if rank else 0.0
-        n = len(queries)
-        out[method] = {"hit@1": round(r1 / n, 4), "recall@3": round(r3 / n, 4), "mrr@5": round(rr / n, 4),
+            rows.append({"style": item.get("style", "all"), "hit@1": 1.0 if ids[:1] and ids[0] in rel else 0.0,
+                         "recall@3": len(rel & set(ids[:3])) / len(rel), "mrr@5": 1.0 / rank if rank else 0.0,
+                         "ndcg@5": ndcg5(ids, rel)})
+            if not (ids[:1] and ids[0] in rel):
+                misses.setdefault(method, []).append({"q": item["q"], "top": ids[:1], "relevant": sorted(rel)})
+
+        def agg(rs):
+            return {k: round(sum(r[k] for r in rs) / len(rs), 4) for k in ("hit@1", "recall@3", "mrr@5", "ndcg@5")}
+
+        styles = sorted({r["style"] for r in rows})
+        out[method] = {**agg(rows), "by_style": {st: agg([r for r in rows if r["style"] == st]) for st in styles},
                        "latency_ms_p50": round(percentile(lat, 50), 3), "latency_ms_p95": round(percentile(lat, 95), 3)}
-    return {"queries": len(queries), "chunks": len(kb.chunks), "embed_model": settings.OLLAMA_EMBED_MODEL, "results": out}
+    return {"dataset": dataset.name, "dataset_sha256": hashlib.sha256(dataset.read_bytes()).hexdigest()[:12],
+            "queries": len(queries), "chunks": len(kb.chunks), "corpus_version": kb.version,
+            "embed_model": settings.OLLAMA_EMBED_MODEL if dims else None, "embedding_dims": dims,
+            "results": out, "top1_misses": misses}
 
 
 def markdown(report: dict) -> str:
@@ -276,6 +300,7 @@ def main() -> None:
     ap.add_argument("--context-format", default="compact", choices=["compact", "json"])
     ap.add_argument("--response-format", default="json", choices=["json", "text"])
     ap.add_argument("--knowledge", action="store_true", help="evaluate knowledge retrievers only")
+    ap.add_argument("--knowledge-set", default=str(KNOWLEDGE_SET), help="labelled knowledge queries (jsonl)")
     ap.add_argument("--tag", default="")
     args = ap.parse_args()
 
@@ -290,7 +315,7 @@ def main() -> None:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
     if args.knowledge:
-        report = {"run_at": stamp, "commit": git_commit(), **run_knowledge(settings)}
+        report = {"run_at": stamp, "commit": git_commit(), **run_knowledge(settings, Path(args.knowledge_set))}
         path = RESULTS / f"knowledge_retrieval_{stamp}.json"
         path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report, indent=2))

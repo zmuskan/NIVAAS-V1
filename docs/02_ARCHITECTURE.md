@@ -131,10 +131,13 @@ its reason instead of becoming zero. They are descriptive and are not inputs to 
 
 ### Processing Steps
 
-1. Candidate filtering: localities with fewer than 5 listings are skipped when the budget ceiling is below ₹60,000.
+1. Candidate filtering: only localities whose average rent is inside the budget range; localities with fewer than 5 listings are skipped when the budget ceiling is below ₹60,000.
 2. Feature retrieval from the feature store in one query.
 3. Weighted scoring: platform score 0.25, lifestyle fit 0.20, priority fit 0.25, budget fit 0.20, listing inventory
    0.10, plus a fixed bonus for localities in the user's work-area group.
+   Because step 1 only admits localities whose average rent is inside the budget range, budget fit is always 100
+   for a candidate: the 0.20 weight adds a constant 20 points and does not affect the order (kept deliberately; see
+   `docs/analysis/E1_BUDGET_FIT_ANALYSIS.md`).
 4. Cosine similarity between the user's profile vector and the locality's, worth up to 5 points.
 5. Ranking: the score is capped at 100; ties are broken by the uncapped score, then by name.
 

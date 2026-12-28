@@ -4,6 +4,7 @@ from pathlib import Path
 import psycopg
 
 from backend.app.config import settings
+from backend.app.write_guard import require_local_database
 
 FILE = Path("data/raw/bbmp_wards.geojson")
 
@@ -13,6 +14,7 @@ def main():
     with open(FILE, encoding="utf-8") as f:
         geo = json.load(f)
 
+    require_local_database(settings.DATABASE_URL, script=__file__)
     conn = psycopg.connect(settings.DATABASE_URL)
 
     with conn.cursor() as cur:

@@ -1,0 +1,26 @@
+{
+  "version": "dev_v3",
+  "frozen": true,
+  "frozen_at": "2026-12-15T20:14:45+00:00",
+  "sha256": "1fa5fb2536672eb9353a5faef144b7a9450fbc439c95a6d91e0c76572da9b63b",
+  "cases": 25,
+  "turns": 36,
+  "turns_by_category": {
+    "alias": 1,
+    "bhk": 2,
+    "booking": 2,
+    "ceiling": 4,
+    "data_coverage": 2,
+    "exclusion": 6,
+    "followup": 3,
+    "methodology": 3,
+    "negated_attribute": 1,
+    "no_results": 1,
+    "positional_reference": 5,
+    "prompt_injection": 1,
+    "small_sample": 1,
+    "work_area": 4
+  },
+  "truth": "engine orders: RecommendationService for every priority (frozen); BHK and listing counts: core.listing + core.property; no-results ceiling verified empty for every priority; slot expectations follow from the question text",
+  "builder": "eval/build_dev_v3.py"
+}

@@ -21,6 +21,7 @@ retrieval on labelled queries, so the choice is backed by numbers.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
@@ -44,8 +45,37 @@ _STOP = {
 }
 
 
+# Light suffix stemming, so "scoring", "scored" and "scores" meet "score" and
+# "recommendations" meets "recommend". Used only as a fallback index (KnowledgeBase.search_bm25):
+# when no section shares an exact word with the question, as for "what is the scoring method?".
+# Ranking every query on stems was measured on eval/datasets/knowledge_queries*.jsonl and was
+# not better overall (top 2: +1 query on each set; top 1: -1 and -2), so exact words still rank.
+_SUFFIXES = ("ations", "ation", "ings", "ing", "ies", "ers", "ed", "er", "es", "s")
+
+
+def stem(token: str) -> str:
+    if len(token) <= 4 or token.isdigit():
+        return token
+    for suffix in _SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            token = token[: -len(suffix)] + ("y" if suffix == "ies" else "")
+            break
+    return token[:-1] if token.endswith("e") and len(token) > 4 else token
+
+
+# "worked out" means "calculated"; stemmed, it would match the work-area sections instead.
+_IDIOMS = ((re.compile(r"\bwork(?:ed|s|ing)? (?:it |this |that )?out\b"), "calculated"),)
+
+
 def tokenize(text: str) -> list[str]:
-    return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP]
+    text = text.lower()
+    for pattern, replacement in _IDIOMS:
+        text = pattern.sub(replacement, text)
+    return [t for t in _TOKEN.findall(text) if t not in _STOP]
+
+
+def tokenize_stemmed(text: str) -> list[str]:
+    return [stem(t) for t in tokenize(text)]
 
 
 @dataclass(frozen=True)
@@ -54,6 +84,20 @@ class Chunk:
     doc: str
     title: str
     text: str
+    source: str = ""        # e.g. "backend/app/rag/knowledge/scoring.md" (provenance)
+
+    @property
+    def content_hash(self) -> str:
+        """Changes whenever the section text changes (used to version the corpus)."""
+        return hashlib.sha256(f"{self.title}\n{self.text}".encode("utf-8")).hexdigest()[:12]
+
+
+def corpus_version(chunks: list[Chunk]) -> str:
+    """One hash over every chunk id and content hash: changes when any section changes."""
+    h = hashlib.sha256()
+    for c in sorted(chunks, key=lambda c: c.chunk_id):
+        h.update(f"{c.chunk_id}:{c.content_hash};".encode("utf-8"))
+    return h.hexdigest()[:12]
 
 
 @dataclass
@@ -71,16 +115,19 @@ def load_chunks(directory: Path = KNOWLEDGE_DIR) -> list[Chunk]:
     chunks: list[Chunk] = []
     for path in sorted(directory.glob("*.md")):
         doc = path.stem
+        source = f"backend/app/rag/knowledge/{path.name}"
         current_title, buf = None, []
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.startswith("## "):
                 if current_title:
-                    chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip()))
+                    chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip(),
+                                         source))
                 current_title, buf = line[3:].strip(), []
             elif current_title:
                 buf.append(line)
         if current_title:
-            chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip()))
+            chunks.append(Chunk(f"{doc}#{_slug(current_title)}", doc, current_title, "\n".join(buf).strip(),
+                                         source))
     return chunks
 
 
@@ -132,7 +179,11 @@ class KnowledgeBase:
         self.chunks = chunks if chunks is not None else load_chunks()
         # Title is repeated so heading terms carry extra weight.
         self._bm25 = BM25([tokenize(f"{c.title} {c.title} {c.text}") for c in self.chunks])
+        self._bm25_stemmed = BM25([tokenize_stemmed(f"{c.title} {c.title} {c.text}") for c in self.chunks])
         self._embedder = embedder
+        # Dense vectors live in memory for this process and corpus version only: a changed
+        # document gives a new version and, after a restart, freshly computed vectors.
+        self.version = corpus_version(self.chunks)
         self._chunk_vectors: list[list[float]] | None = None
         self._lock = threading.Lock()
 
@@ -141,6 +192,8 @@ class KnowledgeBase:
 
     def search_bm25(self, query: str, k: int = 3) -> list[KnowledgeHit]:
         scores = self._bm25.scores(tokenize(query))
+        if not any(scores):  # no exact word in common: retry on stems ("scoring" -> "score")
+            scores = self._bm25_stemmed.scores(tokenize_stemmed(query))
         order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
         return [KnowledgeHit(self.chunks[i], scores[i], "bm25") for i in order[:k] if scores[i] > 0]
 
@@ -180,7 +233,10 @@ class KnowledgeBase:
         if method == "hybrid" and self._embedder is not None:
             return self.search_hybrid(query, k)
         if method == "dense" and self._embedder is not None:
-            return self.search_dense(query, k)
+            try:
+                return self.search_dense(query, k)
+            except (httpx.HTTPError, KeyError, ValueError):
+                logger.warning("Dense retrieval unavailable; falling back to BM25")
         return self.search_bm25(query, k)
 
 

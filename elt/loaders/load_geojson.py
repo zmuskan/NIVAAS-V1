@@ -5,6 +5,7 @@ import json
 import psycopg
 
 from backend.app.config import settings
+from backend.app.write_guard import require_local_database
 
 
 def load(file_path: str, amenity_type: str):
@@ -14,6 +15,7 @@ def load(file_path: str, amenity_type: str):
     with open(path, encoding="utf-8") as f:
         geo = json.load(f)
 
+    require_local_database(settings.DATABASE_URL, script=__file__)
     conn = psycopg.connect(settings.DATABASE_URL)
 
     with conn.cursor() as cur:

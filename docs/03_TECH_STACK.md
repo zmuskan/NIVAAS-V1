@@ -17,7 +17,7 @@ NIVAAS is built as a full-stack urban intelligence platform combining data engin
 | Backend | FastAPI, Python, Pydantic, psycopg 3 |
 | Database | PostgreSQL, PostGIS, Supabase |
 | Recommendation Engine | Plain Python (weighted scoring and cosine similarity) |
-| Conversational layer | Rule-based NLU, parameterised SQL, BM25; optional Gemini or Ollama over `httpx` |
+| Conversational layer | Rule-based NLU, parameterised SQL, BM25; optional Gemini or Ollama answer wording and an optional Groq query planner (off by default, `docs/PLANNER.md`), all over `httpx` |
 | API Communication | `fetch`, through one typed client (`src/lib/api.ts`) |
 | Infrastructure | Docker, Docker Compose |
 | Deployment | Vercel, Render, Supabase |

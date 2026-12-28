@@ -4,7 +4,7 @@ import { PageLayout, PageTitle } from "@/components/PageLayout";
 
 export default function NotFoundPage({ what = "page" }: { what?: "page" | "locality" }) {
     return (
-        <PageLayout>
+        <PageLayout photo="avenue">
             <PageTitle title={what === "locality" ? "Locality not found" : "Page not found"}>
                 {what === "locality"
                     ? "NIVAAS has no scored locality by that name."

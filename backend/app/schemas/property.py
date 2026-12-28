@@ -22,8 +22,9 @@ class PropertyResponse(BaseModel):
 
     furnishing_status: str | None
 
-    latitude: Decimal
-    longitude: Decimal
+    # None when the source has no coordinates (every current listing): never a placeholder.
+    latitude: Decimal | None
+    longitude: Decimal | None
 
     listing_id: UUID
 

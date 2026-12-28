@@ -8,8 +8,8 @@ with an evidence-grounded assistant that runs without a language model</strong><
 <p align="center">
   Python 3.12 · FastAPI · PostgreSQL 17 + PostGIS · React 19 + TypeScript · deterministic RAG
 </p>
-<p align="center">An earlier version is deployed at <a href="https://nivaas-nivaas1.vercel.app">nivaas-nivaas1.vercel.app</a>;
-the version in this repository has not been deployed yet.</p>
+<p align="center">This README describes v3, which is not deployed yet (28 December 2026). The live site,
+<a href="https://nivaas-nivaas1.vercel.app">nivaas-nivaas1.vercel.app</a>, still shows an earlier interface.</p>
 
 NIVAAS helps someone choosing where to rent in Bengaluru compare localities on evidence rather than impressions.
 It combines a rental listing sample, locality features engineered from it, and transport and amenity data from
@@ -22,8 +22,9 @@ deterministic. It needs no model, no API key and no outbound request. A local or
 reword answers, but it cannot change a number or a ranking, and a draft that fails validation is never served.
 
 <p align="center">
-  <img src="docs/images/screenshots/v2_02_find.png" alt="Find: ranked localities with the engine's score breakdown" width="820">
+  <img src="docs/images/screenshots/v2_02_find.png" alt="Find (v2): ranked localities with the engine's score breakdown" width="820">
 </p>
+<p align="center"><em>The screenshots in this README show the v2 interface; v3 changes the layout of these pages.</em></p>
 
 ## Highlights
 
@@ -45,19 +46,25 @@ reword answers, but it cannot change a number or a ranking, and a draft that fai
 
 ## What it does
 
-**Find** takes a rent budget, who is moving, one priority and an optional work-area group, and returns the
-engine's ranking. Each result expands into the exact terms of its match score, and the page lists what the engine
-does not consider.
+**Find** is a guided journey: an optional name, a rent budget, where you work or study, up to two priorities
+(affordable rent, near your work area, food, parks, everyday essentials) and who is moving. The engine's ranking comes
+back with a match label (Strong match, Good match, Worth a look), a one-sentence reason and measured nearby
+highlights. "How we ranked this" holds the exact terms of each match score and what the engine does not consider.
 
-**Explore** lists all 183 scored localities with their NIVAAS score and city rank, rent, listings and four headline
-accessibility values. It has search, sorting, filters and paging.
+**Destination search** looks in a local catalogue (localities, workplace landmarks, named OpenStreetMap places).
+OpenStreetMap's Nominatim service is asked only when the user requests it. A destination in one of the four
+work-area groups adds the work-area bonus; any other located place only shows straight-line distances, which do not
+affect the ranking.
 
-**Locality pages** show rent statistics, the breakdown of the NIVAAS score, 17 accessibility features grouped by
-topic (each missing value with its reason), and a map of the OpenStreetMap reference point with the 1 km and 2 km
-radii used.
+**Explore** shows all 183 scored localities as cards with typical rent and measured highlights, with search, rent
+bands, amenity filters and sorting. Photographs are illustrative and labelled so.
 
-**Compare** puts up to four localities side by side without marking any value as better or worse, and leaves out
-rows that no selected locality has data for. The selection is in the URL, so a comparison can be shared.
+**Locality pages** show a map of the real OpenStreetMap places around the locality's reference point (by category,
+within 500 m, 1 km or 2 km), what is nearby, rent statistics and how fresh each source is. The NIVAAS score breakdown
+and all 17 accessibility features, each missing value with its reason, are under "Data and methods".
+
+**Compare** puts up to four localities side by side on rent and nearby amenities, with the main differences in plain
+words and nothing marked as better or worse. The selection is in the URL, so a comparison can be shared.
 
 **NivBot** answers questions such as "Compare HSR Layout and Koramangala", "What about hospitals?", "Which
 localities have the best metro access?" or "Why is the first one ranked first?" (on the Find page, about the
@@ -80,37 +87,33 @@ walkability, traffic) are named as unavailable rather than guessed.
 
 ```mermaid
 flowchart LR
-    subgraph Sources
-        L[Rental listing sample]
-        O[OpenStreetMap<br/>Overpass + Nominatim]
-        W[BBMP ward polygons]
+    subgraph OFF["Offline, local only (write-guarded)"]
+        RAW[Raw data<br/>listing CSV · OpenStreetMap · ward polygons] --> ING[Ingestion and normalisation<br/>raw → staging → core]
+        ING --> DB[(PostgreSQL + PostGIS)]
+        DB --> FE[Feature engineering<br/>one ordered transaction]
+        FE --> DB
     end
-    subgraph ELT["ELT (Python, offline)"]
-        I[ingest, stage, load] --> F[feature engineering<br/>rent, inventory, density, scores]
-        A[locality anchors] --> X[PostGIS accessibility<br/>features + status reasons]
+    subgraph API["FastAPI (read-only)"]
+        LI[Locality intelligence<br/>scores, rent, accessibility]
+        RE[Recommendation engine<br/>deterministic formula, authoritative order]
+        EV[Evidence retrieval<br/>SQL templates · engine · BM25 over methodology]
+        NB[NivBot<br/>rule-based NLU → evidence → composer → validator]
+        LI --> EV
+        RE --> EV
+        EV --> NB
     end
-    L --> I
-    O --> A
-    O --> X
-    W --> A
-    subgraph DB["PostgreSQL + PostGIS"]
-        C[(core: localities,<br/>listings, amenities, anchors)]
-        FS[(feature_store: features<br/>+ missing-data status)]
-    end
-    F --> FS
-    X --> FS
-    I --> C
-    subgraph API["FastAPI"]
-        R[recommendation engine]
-        P[locality, compare, map APIs]
-        N[NivBot: rules NLU → SQL + engine + BM25 retrieval<br/>→ evidence → composer or LLM draft → validator]
-    end
-    FS --> R & P & N
-    C --> P & N
-    R --> N
-    LLM[optional LLM<br/>Ollama / Gemini] -. drafts only .-> N
-    UI[React + Vite frontend<br/>Find, Explore, Compare, Locality, NivBot] --> API
+    DB --> LI
+    DB --> RE
+    LLM[Optional LLM, off by default<br/>planner: interprets wording only<br/>writer: rewords cited evidence only] -. constrained .-> NB
+    NB --> UI[React frontend<br/>Find · Explore · Locality · Compare · NivBot]
+    RE --> UI
+    LI --> UI
 ```
+
+Scores and rankings are computed only by deterministic code from the database. An LLM, when enabled, can
+interpret the wording of a question or reword an answer from cited evidence; it cannot write SQL, change a number,
+add a locality or reorder the engine's results, and anything that fails validation falls back to the
+deterministic answer.
 
 The API only reads. All writes happen in offline ELT jobs, so the serving path has no ingestion, scraping or
 model dependency. Component and data-flow details are in [docs/02_ARCHITECTURE.md](docs/02_ARCHITECTURE.md), and
@@ -145,7 +148,7 @@ The pipeline is a sequence of idempotent Python ELT jobs. `db/build_local.py` ru
 | Ingest | `elt.sources.rentals` | loads the raw listing file into `raw` with run metadata |
 | Stage | `elt.staging` | normalises and validates rows (23,540 staged) |
 | Core | `elt.core` | matches localities and promotes a deterministic sample of valid rows to `core` |
-| Features | `backend.app.feature_engineering.*` | rent, inventory, density, lifestyle and overall scores into `feature_store` |
+| Features | `backend.app.feature_engineering.pipeline` | rent, inventory, density, lifestyle and overall scores into `feature_store`, in dependency order and one transaction (a failure rolls everything back; running one stage also refreshes the scores derived from it) |
 | Analytics | `generate_locality_mapping`, `elt.analytics` | locality name mapping and per-locality metrics |
 | Accessibility (optional) | `elt.sources.wards` → `elt.sources.anchors` → `elt.sources.osm` → `elt.features` → `elt.quality` | ward polygons, locality reference points, OpenStreetMap amenities, PostGIS features and a coverage report |
 
@@ -189,9 +192,10 @@ distances to the nearest metro station, hospital, pharmacy and park. Every (loca
 `low_confidence_anchor`, `outside_coverage` or `ingestion_failed`. That is how the UI and NivBot can say *why* a
 value is missing instead of showing zero.
 
-The accessibility features are descriptive and are **not used in either score**. A study of whether they should
-be ([eval/access_scoring_study.py](eval/access_scoring_study.py)) found that coverage is uneven and biased towards
-higher-rent localities, so adding them now would distort rankings. Method, coverage and limits are in
+The accessibility features are **not part of the NIVAAS score**. A study of whether they should be
+([eval/access_scoring_study.py](eval/access_scoring_study.py)) found that coverage is uneven and biased towards
+higher-rent localities, so adding them for everyone would distort rankings. They affect the match score only when the
+user picks food, parks or essentials as a priority (see below), and an unmeasured locality then gets a neutral 50. Method, coverage and limits are in
 [docs/06_URBAN_INTELLIGENCE.md](docs/06_URBAN_INTELLIGENCE.md).
 
 ## Recommendation engine
@@ -214,6 +218,12 @@ match = 0.25 × NIVAAS score + 0.20 × lifestyle fit + 0.25 × priority fit
       + 5 × cosine similarity of the locality's profile to an ideal  (capped to 0–100)
 ```
 
+With two priorities, priority fit is the mean of the two; its weight stays 0.25. Affordable uses the rent score. Food
+(restaurants), parks, and essentials (supermarkets and pharmacies) use the locality's percentile among measured
+localities for places mapped within 1 km, or a neutral 50 if it is not measured. "Near your work area" adds nothing
+here, because the work-area bonus already covers it. Effects on rankings are simulated in
+[docs/analysis/RANKING_SIMULATION.md](docs/analysis/RANKING_SIMULATION.md).
+
 Ties are broken by the uncapped score, then by name. Below a ₹60,000 budget ceiling, localities with fewer than 5
 listings are skipped. The engine is in
 [backend/app/services/recommendation_service.py](backend/app/services/recommendation_service.py). Golden-output
@@ -233,7 +243,7 @@ question ─► input validation ─► query understanding ─► retrieval ─
   ("hsr vs koramangla"), budget and lifestyle extraction, and follow-up resolution over a small conversation
   state that the client echoes back. The server is stateless.
 - **Retrieval is structured first.** Facts come from parameterised SQL templates and from the recommendation
-  engine itself, never from free text. BM25 over 22 methodology chunks answers "how is X calculated". A dense
+  engine itself, never from free text. BM25 over 23 methodology chunks answers "how is X calculated". A dense
   retriever (`nomic-embed-text`) scored higher on hit@1 (0.833 against 0.750) but needs an embedding model at query
   time (about 30 ms against about 0.01 ms), so BM25 is the default. The model never writes SQL.
 - **Generation.** By default a deterministic composer turns the evidence into cited sentences. With an LLM
@@ -252,6 +262,9 @@ question ─► input validation ─► query understanding ─► retrieval ─
 | Deterministic (default) | `none` | PostgreSQL | none |
 | Local LLM | `ollama` | an Ollama server (`llama3.2`) | none; local GPU/CPU |
 | Hosted LLM | `gemini` | `GEMINI_API_KEY` | per request |
+
+An optional **query planner** (Groq free tier, `NIVBOT_PLANNER_MODE=off` by default) can interpret hard wording
+into a validated structured plan; it never produces numbers, scores or rankings. See [docs/PLANNER.md](docs/PLANNER.md).
 
 Retrieval, evidence and validation are the same in every mode. An external provider is called only when it is
 chosen explicitly; an API key on its own enables nothing. `GET /nivbot/status` reports the active mode.
@@ -275,6 +288,9 @@ Methodology:
 - **Latency benchmark:** 20 iterations × 10 questions plus a 3-turn follow-up chain, end to end through the API.
 - **Methodology retrieval:** 24 labelled queries over the knowledge chunks, comparing BM25, dense and hybrid
   retrieval.
+- **Methodology routing** (`eval/datasets/methodology_v1.jsonl`, 48 questions, `python -m eval.run_methodology_eval`):
+  varied "how does it work" phrasings plus look-alike questions that must not be routed as methodology. The dev
+  split (30) was used to fit the 2026-12-16 routing change; the test split (18) was only measured.
 
 Results, measured on the local database (result files in [eval/results/](eval/results/)):
 
@@ -287,10 +303,13 @@ Results, measured on the local database (result files in [eval/results/](eval/re
 | Raw LLM drafts with an unsupported claim | – | 41.9% |
 | End-to-end latency p50 / p95 | 9.0 / 16.5 ms (260 requests) | 1.9 / 5.5 s (hold-out) |
 | Methodology retrieval (BM25, 24 queries): hit@1 / recall@3 | 0.750 / 0.771 | – |
+| Methodology routing, test split (12 questions + 6 look-alikes): routed / relevant section retrieved / false positives, before → after | 5 → 8 / 5 → 6 of 12; 0 → 0 of 6 | – |
 
 Source files: `holdout_none_20261213T100126Z` (first blind run), `holdout_none_release_20261213T205147Z`,
 `holdout_ollama_llama3.2_json_release_20261213T205351Z`, `benchmark_none_20261213T205223Z` and
-`knowledge_retrieval_20261213T205122Z`.
+`knowledge_retrieval_20261213T205122Z`; methodology routing: `methodology_{dev,test}_{before,final}_20261216T*.json`. On
+the dev split the change went from 8 to 20 of 20 routed, but that split was fitted, so the test split is the number
+to quote.
 
 Nearly half of the local model's raw drafts contain a claim the evidence does not support. The validator catches
 them and the deterministic answer is served instead. The model adds latency and risk without adding information,
@@ -300,24 +319,24 @@ which is why deterministic mode is the default.
 
 | Suite | Command | Count | Covers |
 |---|---|---|---|
-| Backend unit + integration | `python -m pytest -q` | 320 tests | NLU, validator, response contract, pipeline failure modes, engine golden outputs, ELT matching and normalisers; API, NivBot pipeline and regressions, score-formula reproduction, zero-cost mode against the local database |
-| Frontend | `npm test` (Vitest + Testing Library) | 24 tests | pages, missing-value rendering, NivBot state, citations, follow-ups, error and retry |
-| Static checks | `npm run lint`, `npm run typecheck`, `npm run build` | – | ESLint with zero warnings allowed, strict TypeScript, production build |
+| Backend unit + integration | `python -m pytest -q` | 888 passed, 1 skipped (2026-12-28) | NLU, validator, response contract, pipeline failure modes, engine golden outputs, ELT matching and normalisers; API, NivBot pipeline and regressions, score-formula reproduction, feature-pipeline order and rollback, migrations, write guards, PII redaction, zero-cost mode against the local database |
+| Frontend | `npm test` (Vitest + Testing Library) | 55 passed (2026-12-28) | pages, missing-value rendering, NivBot state, citations, follow-ups, error and retry |
+| Static checks | `npm run lint`, `npm run build` | – | ESLint with zero warnings allowed; strict TypeScript (`tsc -b`) and the production build. `npm run typecheck` on its own checks no files, because the root `tsconfig.json` lists none |
 | NivBot evaluation | `python -m eval.run_eval --provider none`, `python -m eval.run_holdout --provider none` | 53 + 35 turns | see [Evaluation](#evaluation) |
 | Latency | `python -m eval.benchmark --provider none --iterations 20` | 260 requests | per-stage and end-to-end latency |
 
-Integration tests read the local database and skip themselves when it is unreachable. No test writes to it.
+Integration tests read the local database and skip themselves when it is unreachable. Tests that exercise writes do so inside a transaction that is rolled back, and refuse a non-local database; none commits a change.
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript, Vite 6, Tailwind CSS 3, React Router 6, Leaflet; Vitest and Testing Library |
+| Frontend | React 19, TypeScript, Vite 6, Tailwind CSS 3, React Router 6, Leaflet, Framer Motion; Vitest and Testing Library |
 | Backend | Python 3.12, FastAPI, Pydantic settings, psycopg 3 with a connection pool, httpx |
 | Database | PostgreSQL 17 with PostGIS 3.5 (Docker locally, Supabase in production) |
 | Data pipelines | Python ELT jobs in `elt/`; OpenStreetMap Overpass and Nominatim |
-| Retrieval | SQL templates, the recommendation engine, BM25 (no vector database needed) |
-| LLM (optional) | none by default; Ollama `llama3.2` locally, or Gemini; optional Langfuse tracing |
+| Retrieval | SQL templates, the recommendation engine, in-process BM25 (no vector database; optional in-memory dense retrieval with `nomic-embed-text` via Ollama, off by default) |
+| LLM (optional) | none by default. Answer rewording: Ollama `llama3.2` locally, or Gemini (not evaluated). Query planner: Groq free tier, off by default. A Langfuse exporter exists but live tracing has not been verified |
 | Hosting | Render (API), Vercel (frontend), Supabase (database) |
 
 ## API
@@ -326,29 +345,36 @@ Interactive documentation is served at `http://localhost:8000/docs`. The main en
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /recommend`, `GET /recommend/options` | ranked recommendations with score components; form options |
+| `POST /recommend`, `GET /recommend/options` | ranked recommendations with score components, match label and explanation; form options |
 | `GET /localities`, `GET /localities/{name}` | all scored localities; one locality with scores, accessibility and location |
+| `GET /localities/{name}/amenities` | mapped amenities near the locality's reference point, by category, within at most 2 km |
+| `GET /places/search`, `GET /places/geocode` | destination search in the local catalogue; user-requested Nominatim lookup |
 | `POST /nivbot/chat` | NivBot answer with citations and conversation state |
-| `GET /nivbot/status`, `GET /nivbot/metrics` | active mode; latency and quality counters |
+| `GET /nivbot/status`, `GET /nivbot/metrics` | active mode and knowledge version; latency, quality and planner counters |
+| `GET /data/freshness` | per data source: record count, data period, last load time (all refreshes are manual) |
 | `GET /health` | health check |
 
 ## Project structure
 
 ```text
 backend/app/
-  api/                  FastAPI routers (recommend, locality, nivbot, analytics, ...)
-  services/             recommendation engine, locality catalog, NivBot service
+  api/                  FastAPI routers (recommend, locality, places, nivbot, analytics, ...)
+  services/             recommendation engine, locality catalog, amenity profile, anchors, places, geocoder
+  data/                 verified locality anchors, used when the database has none
   rag/                  NivBot: nlu, gazetteer, retrieval repository, evidence, composer,
                         validation, security, llm providers, knowledge/ (BM25 corpus)
   feature_engineering/  listing-derived scores
   schemas/              Pydantic request/response models
 frontend/nivaas-frontend/src/
   pages/                Landing, Find, Explore, Locality, Compare
-  components/           score breakdown, accessibility table, map, NivBot
+  components/           journey, results, amenity map, score breakdown, accessibility table, NivBot
   lib/api.ts            the single API client
   test/                 Vitest suites and fixtures
 elt/                    ingestion, staging, core, OSM, anchors, features, quality report
-db/                     migrations/, migrate.py, build_local.py (reproducible local build)
+db/                     schema/ (initial Docker schema), migrations/ (versioned, ledger-checked),
+                        migrate.py, build_local.py (reproducible local build); sql/ is a historical
+                        schema draft kept for reference and never executed
+archive/                early scrapers kept for history; not imported by anything
 eval/                   datasets, runners, latency benchmark, access-scoring study, results/
 tests/                  pytest unit and integration tests
 docs/                   architecture, database, RAG, urban intelligence, deployment, demo script
@@ -390,7 +416,7 @@ Checks:
 
 ```bash
 python -m pytest -q                                   # backend unit and integration tests
-cd frontend/nivaas-frontend && npm run lint && npm run typecheck && npm test && npm run build
+cd frontend/nivaas-frontend && npm run lint && npm test && npm run build
 python -m eval.run_holdout --provider none            # frozen hold-out evaluation
 python -m eval.benchmark --provider none --iterations 20
 ```
@@ -403,15 +429,27 @@ A guided walkthrough for a live demonstration is in [docs/08_DEMO.md](docs/08_DE
   have one. Rent figures from fewer than 5 listings are marked as indicative.
 - **The NIVAAS score mostly reflects listing volume** (about 0.6 of its weight), because the family score is a
   copy of inventory and inventory and rental activity are highly correlated.
+- **Production has no accessibility data yet.** The figures in this README are from the local database. On
+  2026-12-28 the production database held the listing-derived scores for 183 localities and no accessibility values,
+  so amenity features read "not yet mapped" there until that data is loaded
+  ([docs/07_DEPLOYMENT.md](docs/07_DEPLOYMENT.md) §2.6).
 - **Accessibility coverage is partial.** 86 of the 183 localities are not measured on every feature: 80 have no
   verified map location; of the other 6, 3 are measured on some features and 3 on none. Listing records carry no
-  usable coordinates (all 460 properties have placeholder 0,0 values), so localities are placed from
-  OpenStreetMap anchors, not from listings.
+  coordinates, so localities are placed from OpenStreetMap anchors, not from listings. Migration 007 stores
+  property coordinates as NULL (earlier loads, including production until the migration is run there, hold a
+  0,0 placeholder that the API reports as null).
 - **OpenStreetMap counts what has been mapped**, which can undercount. Distances are straight-line from a
   reference point, not walking or travel times.
 - **Rule-based NLU.** Phrasings far from the evaluated ones can be misunderstood; the answer stays grounded but
-  may be less relevant. Three known routing gaps (for example, "How does the recommendation engine work?" runs a
-  recommendation) are listed in `docs/05_RAG_ARCHITECTURE.md` §10.
+  may be less relevant. On unseen methodology phrasings 8 of 12 were routed correctly and 6 of 12 retrieved the
+  most relevant section (see [Evaluation](#evaluation)). A phrase such as "near Bellandur" can match a registry
+  entry of that name; the answer then says which locality it used.
+- **Duplicate locality spellings.** The source data spells some places two ways, and a few pairs are both scored
+  ("J. P. Nagar" and "Jp Nagar"). They are kept as the data has them, because merging would change scores and
+  rankings; see docs/04_DATABASE.md.
+- **PII masking is pattern-based.** Emails, phone numbers, links, Aadhaar/PAN-shaped ids, explicit house numbers
+  and "my name is …" are masked before any text leaves the process; other names and free-form addresses are not
+  detected.
 - **The work-area bonus is a grouping** of four areas, not a travel-time calculation.
 - **No outcome feedback loop.** Recommendation quality is checked by tests and evaluation sets, not by user
   outcomes. Gemini has not been evaluated.
@@ -431,6 +469,7 @@ A guided walkthrough for a live demonstration is in [docs/08_DEMO.md](docs/08_DE
 | [06 Urban intelligence](docs/06_URBAN_INTELLIGENCE.md) | anchors, accessibility features, coverage |
 | [07 Deployment](docs/07_DEPLOYMENT.md) | Supabase, Render and Vercel checklist, smoke tests, rollback |
 | [08 Demo](docs/08_DEMO.md) | demonstration script |
+| [Query planner](docs/PLANNER.md) | optional LLM query planner (off by default), workplace landmarks, setup and test report |
 
 ## Author
 
