@@ -319,8 +319,8 @@ which is why deterministic mode is the default.
 
 | Suite | Command | Count | Covers |
 |---|---|---|---|
-| Backend unit + integration | `python -m pytest -q` | 847 passed, 1 skipped (2026-12-28) | NLU, validator, response contract, pipeline failure modes, engine golden outputs, ELT matching and normalisers; API, NivBot pipeline and regressions, score-formula reproduction, feature-pipeline order and rollback, migrations, write guards, PII redaction, zero-cost mode against the local database |
-| Frontend | `npm test` (Vitest + Testing Library) | 53 passed (2026-12-28) | pages, missing-value rendering, NivBot state, citations, follow-ups, error and retry |
+| Backend unit + integration | `python -m pytest -q` | 888 passed, 1 skipped (2026-12-28) | NLU, validator, response contract, pipeline failure modes, engine golden outputs, ELT matching and normalisers; API, NivBot pipeline and regressions, score-formula reproduction, feature-pipeline order and rollback, migrations, write guards, PII redaction, zero-cost mode against the local database |
+| Frontend | `npm test` (Vitest + Testing Library) | 55 passed (2026-12-28) | pages, missing-value rendering, NivBot state, citations, follow-ups, error and retry |
 | Static checks | `npm run lint`, `npm run build` | – | ESLint with zero warnings allowed; strict TypeScript (`tsc -b`) and the production build. `npm run typecheck` on its own checks no files, because the root `tsconfig.json` lists none |
 | NivBot evaluation | `python -m eval.run_eval --provider none`, `python -m eval.run_holdout --provider none` | 53 + 35 turns | see [Evaluation](#evaluation) |
 | Latency | `python -m eval.benchmark --provider none --iterations 20` | 260 requests | per-stage and end-to-end latency |

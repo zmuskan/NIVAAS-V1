@@ -13,6 +13,9 @@ import { useCompareSelection, type CompareSelection } from "@/lib/useCompareSele
 
 export type ResultsQuery = { min: number; max: number; who: string | null; priorities: string[]; destinationText: string | null };
 
+/** Priorities the engine scores from mapped amenities (neutral when a locality is not measured). */
+const AMENITY_PRIORITIES = ["food", "parks", "essentials"];
+
 /**
  * The recommendations, restored from the original Results.tsx (b65e471): a
  * photographic hero card for the first match and a grid for the rest, revealed
@@ -38,6 +41,10 @@ export function MatchResults({
     const reveal = (i: number) =>
         reduce ? {} : { initial: { opacity: 0, y: 40 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.8, delay: 0.15 + i * 0.1, ease: EASE } };
 
+    // Amenity priorities that no result has a measurement for: the engine used its neutral value for them.
+    const unmapped = query.priorities.filter((p) => AMENITY_PRIORITIES.includes(p));
+    const amenitiesIgnored = unmapped.length > 0 && result.items.length > 0 && result.items.every((i) => !i.amenity_measured);
+
     const asked = [
         `a budget of ${budgetLabel(query.min, query.max)}`,
         query.priorities.length ? query.priorities.map((p) => priorityLabel(p).toLowerCase()).join(" and ") : null,
@@ -59,6 +66,13 @@ export function MatchResults({
                         Ranked on {asked.join(", ")}.
                     </p>
                     {dest && <DestinationNote destination={dest} />}
+                    {amenitiesIgnored && (
+                        <p className="mt-4 text-body-sm text-brass-300" role="status">
+                            {unmapped.map((p) => priorityLabel(p)).join(" and ")}: not yet mapped for these
+                            neighbourhoods, so {unmapped.length === 1 ? "this priority" : "these priorities"} did not
+                            set them apart.
+                        </p>
+                    )}
                 </motion.div>
 
                 {!first ? (

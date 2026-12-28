@@ -328,3 +328,61 @@ def test_a_stated_priority_replaces_the_questionnaire_priorities(client):
     r = client.post("/nivbot/chat", json={"question": "What if I care most about lower rent?",
                                           "state": _seed(ranked)}).json()
     assert r["state"]["priorities"] == []
+
+
+# --- a database without the accessibility features (production until they are restored) ---------
+
+@pytest.fixture
+def nothing_measured(monkeypatch):
+    """Every accessibility value absent, as on production, where only the listing-derived features exist."""
+    from backend.app.rag import access as A
+
+    real = A.fetch_values
+
+    def absent(*args, **kwargs):
+        rows = real(*args, **kwargs)
+        return {lid: {f: {**r, "feature_value": None, "status": "not_computed", "reason": None}
+                      for f, r in per.items()} for lid, per in rows.items()}
+
+    monkeypatch.setattr(A, "fetch_values", absent)
+
+
+@pytest.mark.parametrize("budget", [(0, 15000), (25000, 40000), (60000, 200000)])
+@pytest.mark.parametrize("priorities", [["affordable", "food"], ["parks", "essentials"], ["commute"]])
+@pytest.mark.parametrize("question", ["Why is the first one ranked first?", "What about for a family?",
+                                      "Tell me about the first one", "Compare the first two"])
+def test_nivbot_stays_grounded_without_accessibility_data(client, nothing_measured, budget, priorities, question):
+    lo, hi = budget
+    body = {"min_budget": lo, "max_budget": hi, "user_type": "student", "priorities": priorities, "limit": 5}
+    rec = client.post("/recommend", json=body).json()
+    ranked = [i["locality"] for i in rec["items"]]
+    assert ranked and not any(i["amenity_measured"] for i in rec["items"])
+    state = _seed(ranked, budget_min=lo, budget_max=hi, priorities=priorities, destination_id=None,
+                  destination_text=None)
+    r = client.post("/nivbot/chat", json={"question": question, "state": state}).json()
+    assert r["grounded"], (r["validation"]["issues"], r["answer"])
+    if question.startswith("Why") and "food" in priorities:
+        assert "not yet mapped" in r["answer"] and "has no data on restaurants" in r["answer"]
+
+
+def test_amenities_not_loaded_is_not_blamed_on_the_locality(client, nothing_measured):
+    body = client.get("/localities/koramangala/amenities").json()
+    assert body["available"] is False and body["amenity_measured"] is False and body["anchor"]
+    assert "not been loaded" in body["unavailable_reason"] and "outside the area" not in body["unavailable_reason"]
+
+
+def test_high_budget_small_sample_note_is_cited(client):
+    r = client.post("/nivbot/chat", json={"question": "Recommend localities for a couple with a budget of 60000 to 200000"}).json()
+    assert "fewer than 5 listings" in r["answer"]
+    assert r["grounded"], r["validation"]["issues"]
+
+
+def test_the_small_sample_threshold_is_evidenced_on_later_pages_too(client):
+    body = {"min_budget": 60000, "max_budget": 200000, "user_type": "professional",
+            "priorities": ["affordable", "food"], "limit": 10}
+    ranked = [i["locality"] for i in client.post("/recommend", json=body).json()["items"]]
+    state = _seed(ranked, budget_min=60000, budget_max=200000, priorities=["affordable", "food"],
+                  destination_id=None, destination_text=None)
+    r = client.post("/nivbot/chat", json={"question": "Show me more like these", "state": state}).json()
+    assert "More matches" in r["answer"] and "fewer than 5 listings" in r["answer"]
+    assert r["grounded"], r["validation"]["issues"]

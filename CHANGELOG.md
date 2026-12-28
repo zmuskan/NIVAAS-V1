@@ -20,7 +20,12 @@ Not deployed. No database change is needed.
   run.
 - Docs: corrected the production state. Production holds no accessibility values; the earlier figures were
   the local database's.
-- Checks on 2026-12-28: backend 847 passed, 1 skipped; frontend 53 passed; lint, type check and build pass.
+- Without accessibility data (production today): NivBot no longer marks its own ranking explanations as unverified
+  when an amenity priority was chosen; locality pages say the amenity data is not loaded instead of blaming the
+  locality's position; Explore withholds amenity filters that could only return nothing; Find says when an amenity
+  priority could not affect the order.
+- NivBot: the small-sample note on high-budget recommendations now cites its evidence.
+- Checks on 2026-12-28: backend 888 passed, 1 skipped; frontend 55 passed; lint, type check and build pass.
 
 ## Unreleased (branch commits, 2026-12-17 to 2026-12-23)
 

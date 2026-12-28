@@ -108,6 +108,17 @@ describe("Explore", () => {
         expect(screen.getByText("No neighbourhood matches these filters")).toBeTruthy();
     });
 
+    it("offers no amenity filters, and says why, when no locality has been measured", async () => {
+        const none = rows.map((r) => ({ ...r, amenity_measured: false, lifestyle_labels: [], highlights: [] }));
+        mockFetch({ "/localities": () => list(none) });
+        renderAt("/explore");
+        await screen.findByText("Alpha");
+        expect(screen.queryByRole("group", { name: "Nearby" })).toBeNull();
+        expect(screen.getByText(/have not been mapped for any of them yet, so amenity filters are not available/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("radio", { name: "Up to ₹40k" }));
+        expect(names()).toEqual(["Alpha", "Beta"]);
+    });
+
     it("takes the small-sample threshold from the backend, not a frontend constant", async () => {
         mockFetch({ "/localities": () => list(rows, 8) });
         renderAt("/explore");
@@ -241,6 +252,19 @@ describe("Find", () => {
         // Beta has no mapped amenities: it says so rather than showing zero.
         const beta = screen.getByRole("heading", { name: "Beta" }).closest("article")!;
         expect(within(beta).getByText("Amenity information not yet mapped for this locality.")).toBeTruthy();
+    });
+
+    it("says when an amenity priority could not affect the results, only if none is measured", async () => {
+        const none = { ...v3, items: v3.items.map((i) => ({ ...i, amenity_measured: false, lifestyle_highlights: [] })) };
+        mockFetch({ "/recommend/options": () => options, "/recommend": () => none });
+        renderAt("/find?min=15000&max=25000&who=student&p=affordable,food");
+        await screen.findByRole("heading", { name: "Alpha" });
+        expect(screen.getByText(/this priority did not set them apart/).textContent).toMatch(/^Food options nearby: not yet mapped/);
+        cleanup();
+        mockFetch({ "/recommend/options": () => options, "/recommend": () => v3 });
+        renderAt("/find?min=15000&max=25000&who=student&p=affordable,food");
+        await screen.findByRole("heading", { name: "Alpha" });
+        expect(screen.queryByText(/did not set them apart/)).toBeNull();
     });
 
     it("shows one error, not two, when the server is unreachable, and retries", async () => {

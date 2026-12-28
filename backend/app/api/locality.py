@@ -48,7 +48,8 @@ def get_nearby_amenities(
             raise HTTPException(status_code=404, detail="Locality not found")
         name = match[1]
         anchor = load_anchors(conn).get(name)
-        measured = amenity_profile.load_index(conn).measured(name)
+        index = amenity_profile.load_index(conn)
+        measured = index.measured(name)
         base = {"locality": name, "anchor": anchor.as_location() if anchor else None,
                 "anchor_origin": anchor.origin if anchor else None, "radius_m": radius, "categories": [],
                 "amenity_measured": measured, "source": nearby_amenities.SOURCE,
@@ -59,6 +60,11 @@ def get_nearby_amenities(
             return base | {"available": False, "unavailable_reason":
                            "NIVAAS has no verified map location for this locality yet, so nearby places "
                            "cannot be shown."}
+        if index.measured_count == 0:
+            # No locality is measured (the accessibility features are not loaded, as on production before the
+            # restoration): the gap is in this database, not in where the locality lies.
+            return base | {"available": False, "unavailable_reason":
+                           "Mapped amenity data has not been loaded into NIVAAS yet, for this or any other locality."}
         if not measured:
             return base | {"available": False, "unavailable_reason":
                            "Amenities have not been mapped around this locality yet: it lies outside the area "

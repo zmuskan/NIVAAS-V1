@@ -66,7 +66,9 @@ export default function ExplorePage() {
     const items = useMemo(() => localities.data?.items ?? [], [localities.data]);
     const threshold = localities.data?.min_reliable_listings;
     const measuredCount = items.filter((l) => l.amenity_measured).length;
-    const labelsSupported = items.some((l) => l.lifestyle_labels !== undefined);
+    // With no locality measured, every amenity filter would empty the page: say so instead of offering them.
+    const noneMeasured = items.length > 0 && items.every((l) => l.amenity_measured === false);
+    const labelsSupported = !noneMeasured && items.some((l) => l.lifestyle_labels !== undefined);
 
     const rows = useMemo(() => {
         const needle = search.trim().toLowerCase();
@@ -158,6 +160,8 @@ export default function ExplorePage() {
                     <>
                         <p className="mt-6 text-body-sm text-text-secondary" aria-live="polite">
                             {rows.length} of {items.length} neighbourhoods.
+                            {noneMeasured &&
+                                " Nearby amenities have not been mapped for any of them yet, so amenity filters are not available."}
                             {labels.length > 0 &&
                                 ` Amenity filters show only the ${measuredCount} neighbourhoods whose surroundings have been mapped; the others are hidden because they have not been measured, not because they lack facilities.`}
                         </p>

@@ -223,3 +223,32 @@ def test_a_note_does_not_ground_claims_about_a_locality_or_unmeasured_topics():
     assert "walkability" in loose.unsupported_topics
     # without a gazetteer, no exemption is made
     assert not validate_answer("Metro access is defined by metro_stations_1km [K1].", _note_evidence()).passed
+
+
+def _engine_evidence():
+    ev = EvidenceSet()
+    ev.add("constraint", "engine", None, "engine_inputs", "inputs", None,
+           "priorities: affordable rent and food options nearby", "engine")
+    ev.add("engine", "engine", "Hsr Layout", "engine_explanation", "why", None,
+           "Rent fits your budget and food options are not yet mapped here", "engine")
+    return ev
+
+
+def test_quoting_the_users_own_search_is_not_an_amenity_claim():
+    ev = _engine_evidence()
+    quoted = "Your search: priorities: affordable rent and food options nearby [E1]."
+    assert validate_answer(quoted, ev, gazetteer=GAZ).unsupported_topics == []
+    # Citing the search does not license a claim of its own.
+    claim = "Hsr Layout has great restaurants [E1]."
+    assert validate_answer(claim, ev, gazetteer=GAZ).unsupported_topics == ["restaurants"]
+    both = "Your search: priorities: affordable rent and food options nearby, and it has great parks [E1]."
+    assert validate_answer(both, ev, gazetteer=GAZ).unsupported_topics == ["parks"]
+
+
+def test_not_yet_mapped_acknowledges_missing_data():
+    ev = _engine_evidence()
+    ev.add("unavailable", "unavailable", "Hsr Layout", "unavailable:restaurants", "restaurants data", None,
+           "Restaurants data is not available for Hsr Layout", "fs")
+    res = validate_answer("Hsr Layout: Rent fits your budget and food options are not yet mapped here [E2].", ev,
+                          gazetteer=GAZ)
+    assert res.passed, res.issues

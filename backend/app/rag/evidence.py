@@ -507,7 +507,7 @@ def add_engine_results(ev: EvidenceSet, items: list, inputs_display: str, limit:
     for rank, item in enumerate(items[:limit], start=first_rank):
         note = None
         if item.listing_count < LOW_SAMPLE_LISTINGS:
-            note = f"small sample: {item.listing_count} listings"
+            note = f"small sample: {item.listing_count} listings, fewer than {LOW_SAMPLE_LISTINGS}"
         ev.add("engine", "engine", item.locality, "engine_rank", f"engine rank #{rank}", float(rank),
                f"#{rank} {item.locality}: match score {item.final_score:.1f}, average rent "
                f"{fmt(item.avg_rent, 'inr_month')}, {item.listing_count} listings",

@@ -74,7 +74,7 @@ that is shown as `not_computed`, "no measured value is recorded for this localit
 
 Map reference points: when `core.locality_anchor` is absent or empty, v3 reads
 `backend/app/data/locality_anchors.json` (103 verified anchors, all of whose names exist on production). The
-backend deployed today (`198097a`) does not have that file and returns `location: null`.
+backend deployed today (`e872a6c`) does not have that file and returns `location: null`.
 
 Without the accessibility features v3 runs, but these parts have no data on production (§2.6):
 
@@ -294,29 +294,27 @@ to `false` and key on the connection address until the proxy chain is known.
 
 ## 6.1 Release order for the `feature/nivbot-planner-release-hardening` branch
 
-State on 2026-12-28, read from the live sites and GitHub:
+State on 2026-12-28, before the v3 release:
 
 | Where | Version |
 |---|---|
-| `main` | `e872a6c`; the feature branch is 10 commits ahead, 0 behind |
-| Render (API) | feature-branch code matching `198097a`: it serves `/data/freshness` and reports missing amenity columns, which only that commit does. It has no v3 endpoints |
-| Vercel (production frontend) | the September 2026 interface (`b65e471`), not v2 or v3, although the last Production deployment recorded on GitHub is `e872a6c` |
-| v3 | local working tree only: not committed, pushed or deployed |
+| `main` | `e872a6c`; v3 is in pull request #2 |
+| Render (API) | `e872a6c`, from `main`, with auto-deploy off. It has no v3 endpoints |
+| Vercel (production frontend) | an older interface, held by an Instant Rollback. Opening or reloading any page other than `/` on it returns a 404 |
 
-None of these steps needs a database change (§2.2). Each needs its own approval.
+None of these steps needs a database change (§2.2), and migration 007 must not be run on production for this
+release.
 
-1. In Render, check the tracked branch and the auto-deploy setting **before pushing the feature branch**: the
-   service already runs that branch's code, so a push may deploy the backend.
-2. Commit v3 and push the feature branch. Check the Vercel Preview. The v3 pages need the v3 backend, and the
-   Preview's address is not in the default `CORS_ORIGINS`, so expect API calls from it to be refused.
-3. Optional: load the accessibility features (§2.6, part 1), before or after the deploy.
-4. Backend first: deploy the v3 commit on Render, then run the smoke tests in §5. The v3 changes to existing
-   responses are additive, but the September frontend has not been tested against the v3 backend.
-5. Frontend: confirm `VITE_API_BASE_URL` in Vercel (the build fails without it), then merge into `main`. Check in
-   Vercel that the new deployment really became Production (§6.2).
-6. Point Render at `main`, so later deploys come from one branch.
-7. Rollback: redeploy the previous versions, which are `198097a` on Render and the current production deployment
-   on Vercel. Note both before starting. No database step is involved.
+1. Merge pull request #2 into `main`. Vercel builds a Production deployment, which should not go live while the
+   Instant Rollback is active (§6.2). Render does nothing.
+2. Backend first: in Render, use Manual Deploy → Deploy latest commit, then run the smoke tests in §5. The older
+   frontend can keep running meanwhile: v3 returns every field the previous API returned, and two sample
+   recommendation requests gave the same order (checked on 2026-12-28).
+3. Frontend: confirm that `VITE_API_BASE_URL` is set in Vercel (the build fails without it), check the new
+   Production deployment, then promote it. Open `/explore` directly to confirm that deep links work.
+4. Optional: load the accessibility features (§2.6, part 1). v3 runs without them and says what is missing.
+5. Rollback: redeploy `e872a6c` on Render and use Instant Rollback on Vercel. Note both current deployments before
+   starting. No database step is involved.
 
 ## 6.2 What a push triggers
 
@@ -324,7 +322,7 @@ Checked on 2026-12-16 from the repository and GitHub (read-only): there are no G
 repository webhooks; Vercel's GitHub app has created Production deployments only for `main` commits (the last on
 2026-12-14, for `e872a6c`) and one Preview deployment, for a `develop` push in August; Render reports nothing to
 GitHub and there is no `render.yaml`, so no Render Blueprint preview environments. Render auto-deploy was reported
-switched off on 2026-12-15, but it has since run feature-branch code (§6.1), so its
+switched off on 2026-12-15, and was confirmed off, tracking `main`, on 2026-12-28; its
 tracked branch and auto-deploy setting must be checked in the dashboard.
 
 Pushing `feature/nivbot-planner-release-hardening` on 2026-12-16 showed that **the Vercel Git integration is still

@@ -40,7 +40,7 @@ _ACK = re.compile(
     r"(not available|unavailable|don't have|do not have|doesn't have|does not have|no data|"
     r"isn't available|is not available|not tracked|not covered|no locality-level|can't|cannot|"
     r"not in the nivaas|lacks?|missing|no information|does not use|doesn't use|not used|"
-    r"not part of|not considered|no effect on|\bha(?:s|ve) no\b)",
+    r"not part of|not considered|no effect on|\bha(?:s|ve) no\b|not yet mapped|not been mapped)",
     re.IGNORECASE,
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -446,8 +446,14 @@ def validate_answer(answer: str, ev: EvidenceSet, question: str = "",
         quotes_note = about_no_locality and len(bare) > 20 and any(bare in _squash(n) for n in notes)
         cited_notes = " ".join(e.display for e in (ev.get(c) for c in _CITATION.findall(sentence))
                                if e is not None and e.kind == "knowledge") if about_no_locality else ""
+        # The user's own search quoted back ("priorities: food options nearby") is not a claim about a
+        # locality: only the cited engine_inputs text, verbatim, is set aside; the rest is still checked.
+        claim = sentence
+        for e in (ev.get(c) for c in _CITATION.findall(sentence)):
+            if e is not None and e.field == "engine_inputs":
+                claim = claim.replace(e.display, " ")
         for topic, regex in _CLAIM_TOPIC_RES.items():
-            if not regex.search(sentence) or _ACK.search(sentence):
+            if not regex.search(claim) or _ACK.search(claim):
                 continue
             if topic in covered and _CITATION.search(sentence):
                 continue

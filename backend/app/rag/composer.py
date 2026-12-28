@@ -402,7 +402,7 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
             lines.append(f"{lead}{_c(inputs)}:")
             ranked = [e for e in ranked if e.field == "engine_rank"]
             lines.extend(f"{e.display}{_c(e)}" for e in ranked)
-            small = [e.locality for e in ranked if e.note]
+            small = [f"{e.locality}{_c(e)}" for e in ranked if e.note]
             if small:
                 lines.append(f"{', '.join(small)} {'has' if len(small) == 1 else 'have'} fewer than "
                              f"{LOW_SAMPLE_LISTINGS} listings, so their averages are indicative.")
@@ -491,6 +491,8 @@ def compose(pq: ParsedQuery, ev: EvidenceSet, fields_by_locality: dict[str, list
                 measured = _access_sentence(ev, loc, prefix=f"Mapped near {loc}: ")
                 if measured:
                     lines.append(measured)
+            if unavailable:   # an amenity priority this locality has no measurement for
+                lines.append(unavailable)
             for loc in engine_explained:
                 stored, city = ev.find(loc, "final_score"), ev.find(loc, "final_rank")
                 if stored and city:
