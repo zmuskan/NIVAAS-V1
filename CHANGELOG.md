@@ -8,9 +8,16 @@
 - README redesigned, with screenshots of the current interface. Corrected the local setup order (`.env` before Docker)
   and the Node.js version.
 - Added an MIT `LICENSE` for the original code and `THIRD_PARTY_NOTICES.md` for data and assets, which it excludes.
-- Documentation now states that the rental listings were published in June 2021 (August 2026 is the import date) and that
-  the city images are AI-generated.
-- Frontend: 58 tests passed. No backend, database or scoring change.
+- The app, NivBot and the documentation now describe the rents as historical asking rents from a Kaggle dataset of
+  Makaan.com listings, published in June 2021 and imported in August 2026, not as current prices. Before, the import date
+  was shown as the date of the data. Every NivBot answer that quotes a rent ends with a cited line saying so.
+- `GET /data/freshness`: `rental_listings` gains `imported_at`, `dataset_published` and `dataset_source`; its
+  `period_start` and `period_end` are now null, because they held the import date.
+- City images are labelled "AI-generated illustration" wherever they appear.
+- Compare: a locality added before the list has loaded is held and added when it arrives, instead of being rejected. A
+  failed or empty list now says so and can be retried.
+- Backend 895 passed, 1 skipped; frontend 63 passed. No database or scoring change. **Needs a Render deploy** as well as
+  Vercel.
 
 ## v3 (released 2026-12-28, `6364933`)
 

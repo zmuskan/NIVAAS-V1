@@ -15,6 +15,7 @@ import { NivBot } from "@/components/nivbot/NivBot";
 import { getLocality, type LocalityDetail } from "@/lib/api";
 import { inr, score, SCORE_LABELS } from "@/lib/format";
 import { ILLUSTRATIVE, photoFor } from "@/lib/photos";
+import { RENT_DATE, RENT_HISTORICAL } from "@/lib/rentData";
 import { useApi } from "@/lib/useApi";
 import { useCompareSelection } from "@/lib/useCompareSelection";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -80,10 +81,10 @@ function LocalityView({ locality: l }: { locality: LocalityDetail }) {
                     </Link>
                     <h1 className="mt-4 text-5xl text-text-primary sm:text-7xl">{l.name}</h1>
                     <p className="mt-4 text-body text-text-secondary">
-                        Typical asking rent <span className="text-text-primary">{inr(l.avg_rent)}</span> a month
+                        Typical asking rent <span className="text-text-primary">{inr(l.avg_rent)}</span> a month ({RENT_DATE} data)
                         {l.min_rent !== null && l.max_rent !== null && ` · listed from ${inr(l.min_rent)} to ${inr(l.max_rent)}`}
                     </p>
-                    <span className="mt-3 block text-[0.65rem] text-text-tertiary">Illustrative photograph, not of this locality</span>
+                    <span className="mt-3 block text-[0.65rem] text-white/80">{ILLUSTRATIVE}</span>
                 </div>
             </div>
 
@@ -152,7 +153,7 @@ function LocalityView({ locality: l }: { locality: LocalityDetail }) {
                         <Stat label="Listed range" value={`${inr(l.min_rent)}–${inr(l.max_rent)}`} />
                     </dl>
                     <p className="mt-4 text-caption font-normal text-text-tertiary">
-                        Asking rents of listings in the NIVAAS sample, all home sizes together; they may have changed since collection.
+                        {RENT_HISTORICAL} Figures cover all home sizes together.
                     </p>
                 </Section>
 

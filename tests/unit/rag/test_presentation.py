@@ -51,5 +51,15 @@ def test_breakdown_and_figures_go_to_evidence_not_text():
     assert "× 0.25" not in texts and p["note"]["text"].startswith("Coverage")
 
 
+def test_age_of_the_rents_joins_the_note_and_never_takes_a_bullet():
+    period = "Rents shown are historical asking rents from a dataset published in June 2021, not current market prices [E30]."
+    for answer in ANSWERS[:3]:
+        plain, dated = present(answer), present(f"{answer}\n{period}")
+        assert dated["bullets"] == plain["bullets"] and dated["more"] == plain["more"]
+        assert dated["note"]["text"].endswith("not current market prices.") and "E30" in dated["note"]["citations"]
+        if plain["note"]:
+            assert dated["note"]["text"].startswith(plain["note"]["text"])
+
+
 def test_empty_answer():
     assert present("")["summary"]["text"] == "" and present("")["bullets"] == []

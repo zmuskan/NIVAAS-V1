@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { MAX_COMPARE } from "@/lib/useCompareSelection";
@@ -7,6 +7,7 @@ import { Empty, ErrorMessage, Loading } from "@/components/Status";
 import { NivBot } from "@/components/nivbot/NivBot";
 import { ApiError, getLocalities, getLocality, isMeasured, type LocalityDetail } from "@/lib/api";
 import { count, distance, inr, localityPath, score } from "@/lib/format";
+import { RENT_DATE, RENT_HISTORICAL } from "@/lib/rentData";
 import { useApi } from "@/lib/useApi";
 
 type Cell = { text: string; note?: string | undefined };
@@ -51,7 +52,7 @@ function buildRows(list: LocalityDetail[]): Row[] {
     const rows: Row[] = [
         {
             label: "Typical asking rent",
-            hint: "average, a month",
+            hint: `average, a month, ${RENT_DATE}`,
             cells: list.map((l) => ({
                 text: inr(l.avg_rent),
                 note: l.reliable_sample ? undefined : "small sample: indicative only",
@@ -83,7 +84,7 @@ function differences(list: LocalityDetail[]): string[] {
         const lo = sorted[0]!;
         const hi = sorted[sorted.length - 1]!;
         const gap = (hi.avg_rent ?? 0) - (lo.avg_rent ?? 0);
-        if (gap > 0) out.push(`Typical asking rent is ${inr(gap)} a month lower in ${lo.name} than in ${hi.name}.`);
+        if (gap > 0) out.push(`In the ${RENT_DATE} data, typical asking rent is ${inr(gap)} a month lower in ${lo.name} than in ${hi.name}.`);
     }
     const metro = list.map((l) => ({ l, v: value(l, "nearest_metro_station_m") })).filter((x) => x.v !== null);
     if (metro.length >= 2) {
@@ -199,7 +200,7 @@ export default function ComparePage() {
                         </tbody>
                     </table>
                     <p className="border-t border-line-dark px-4 py-2 text-caption font-normal text-text-tertiary">
-                        Amenity rows count places mapped in OpenStreetMap; fewer mapped places does not necessarily mean
+                        {RENT_HISTORICAL} Amenity rows count places mapped in OpenStreetMap; fewer mapped places does not necessarily mean
                         fewer real ones. Distances are straight-line from each locality's reference point.
                     </p>
                 </div>
@@ -244,26 +245,52 @@ function nameKey(l: LocalityDetail, names: string[]): string {
     return names.find((n) => n.toLowerCase() === l.name.toLowerCase() || n.toLowerCase() === slug) ?? l.name;
 }
 
+/**
+ * The list of localities takes a few seconds to load, longer on a phone. A name added before
+ * it arrives is held and checked then, instead of being rejected as unknown.
+ */
 function AddLocality({ current, onAdd }: { current: string[]; onAdd: (name: string) => void }) {
     const all = useApi(getLocalities, "localities");
     const [value, setValue] = useState("");
-    const [error, setError] = useState<string | null>(null);
+    const [waiting, setWaiting] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
     const full = current.length >= MAX_COMPARE;
+    const items = all.data?.items;
+    const empty = items?.length === 0;
+    const typed = value.trim();
+
+    const add = (list: { locality: string }[]) => {
+        const match = list.find((l) => l.locality.toLowerCase() === typed.toLowerCase());
+        if (!match) {
+            setProblem(`No locality called “${typed}”. Pick one from the list.`);
+        } else if (current.some((n) => n.toLowerCase() === match.locality.toLowerCase())) {
+            setProblem(`${match.locality} is already in the comparison.`);
+        } else {
+            setProblem(null);
+            setValue("");
+            onAdd(match.locality);
+        }
+    };
+
+    useEffect(() => {
+        if (!waiting || !items) return;
+        setWaiting(false);
+        if (items.length) add(items);
+        // Runs once, when the list a held name is waiting for arrives.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [waiting, items]);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        const match = all.data?.items.find((l) => l.locality.toLowerCase() === value.trim().toLowerCase());
-        if (!match) {
-            setError("Pick a locality from the list.");
-            return;
+        if (!typed) {
+            setProblem("Type a locality name first.");
+        } else if (items) {
+            add(items);
+        } else {
+            setProblem(null);
+            setWaiting(true);
+            if (all.error) all.retry();
         }
-        if (current.some((n) => n.toLowerCase() === match.locality.toLowerCase())) {
-            setError(`${match.locality} is already in the comparison.`);
-            return;
-        }
-        setError(null);
-        setValue("");
-        onAdd(match.locality);
     };
 
     return (
@@ -274,20 +301,39 @@ function AddLocality({ current, onAdd }: { current: string[]; onAdd: (name: stri
                     list="compare-localities"
                     value={value}
                     disabled={full}
-                    onChange={(e) => setValue(e.target.value)}
+                    onChange={(e) => {
+                        setValue(e.target.value);
+                        setWaiting(false);
+                        setProblem(null);
+                    }}
                     placeholder={full ? `Up to ${MAX_COMPARE} localities` : "Add a locality"}
                     className="field"
                 />
                 <datalist id="compare-localities">
-                    {all.data?.items.map((l) => <option key={l.locality} value={l.locality} />)}
+                    {items?.map((l) => <option key={l.locality} value={l.locality} />)}
                 </datalist>
             </label>
-            <button type="submit" disabled={full} className="btn-secondary">
+            <button type="submit" disabled={full || empty || (waiting && all.loading)} className="btn-secondary">
                 Add
             </button>
-            {error && (
+            <p role="status" className="w-full text-body-sm text-text-secondary empty:hidden">
+                {all.loading && !items && typed
+                    ? waiting
+                        ? `Loading the locality list. “${typed}” will be added when it arrives.`
+                        : "Loading the locality list…"
+                    : ""}
+            </p>
+            {(all.error || empty) && !all.loading && (
                 <p role="alert" className="w-full text-body-sm text-danger">
-                    {error}
+                    {empty ? "No localities are available to add right now." : "The locality list could not be loaded."}{" "}
+                    <button type="button" onClick={all.retry} className="underline underline-offset-4">
+                        Try again
+                    </button>
+                </p>
+            )}
+            {problem && (
+                <p role="alert" className="w-full text-body-sm text-danger">
+                    {problem}
                 </p>
             )}
         </form>

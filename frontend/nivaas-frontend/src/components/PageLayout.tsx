@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { PhotoBackdrop, type PhotoName } from "@/components/PhotoBackdrop";
 import { SiteHeader } from "@/components/SiteHeader";
+import { AI_IMAGE } from "@/lib/photos";
+import { RENT_HISTORICAL, RENT_SOURCE } from "@/lib/rentData";
 
 export function PageLayout({
     children,
@@ -10,7 +12,7 @@ export function PageLayout({
 }: {
     children: ReactNode;
     aside?: ReactNode;
-    /** Photograph behind the top of the page; omit for a plain ink page. */
+    /** AI-generated image behind the top of the page; omit for a plain ink page. */
     photo?: PhotoName;
 }) {
     return (
@@ -21,9 +23,10 @@ export function PageLayout({
             <footer className="border-t border-line-dark">
                 {/* Bottom padding keeps the fixed "Ask NivBot" button clear of this text. */}
                 <div className="mx-auto max-w-6xl px-5 pb-20 pt-6 text-caption font-normal text-text-tertiary">
-                    Rent and listing figures come from the NIVAAS listing sample. Amenity counts and
+                    {RENT_HISTORICAL} {RENT_SOURCE} Amenity counts and
                     distances use OpenStreetMap data © OpenStreetMap contributors (ODbL); they cover
                     what has been mapped, not every real-world amenity.
+                    {photo && ` Background image: ${AI_IMAGE}.`}
                 </div>
             </footer>
             {aside}

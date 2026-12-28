@@ -8,7 +8,8 @@ import { ScoreBreakdown } from "@/components/ScoreBreakdown";
 import type { Recommendation, RecommendationResult } from "@/lib/api";
 import { inr, localityPath } from "@/lib/format";
 import { budgetLabel, priorityLabel, whoLabel } from "@/lib/journey";
-import { ILLUSTRATIVE, photoFor } from "@/lib/photos";
+import { AI_IMAGE, ILLUSTRATIVE, photoFor } from "@/lib/photos";
+import { RENT_DATE, RENT_HISTORICAL } from "@/lib/rentData";
 import { useCompareSelection, type CompareSelection } from "@/lib/useCompareSelection";
 
 export type ResultsQuery = { min: number; max: number; who: string | null; priorities: string[]; destinationText: string | null };
@@ -18,7 +19,7 @@ const AMENITY_PRIORITIES = ["food", "parks", "essentials"];
 
 /**
  * The recommendations, restored from the original Results.tsx (b65e471): a
- * photographic hero card for the first match and a grid for the rest, revealed
+ * illustrated hero card for the first match and a grid for the rest, revealed
  * progressively. The order, match labels, explanations and highlights are the
  * backend engine's; nothing is scored here. Raw scores, listing counts and
  * weights live behind "How we ranked this".
@@ -169,13 +170,13 @@ function HeroMatch({ item, selection }: { item: Recommendation; selection: Compa
                             <MatchBadge label={`${item.match_label} · your top match`} />
                         </span>
                     )}
-                    <span className="absolute bottom-3 left-5 text-[0.6rem] text-text-tertiary">Illustrative photograph</span>
+                    <span className="absolute bottom-3 left-5 text-[0.65rem] text-white/80">{AI_IMAGE}</span>
                 </div>
                 <div className="p-7 sm:p-9 md:col-span-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-3">
                         <h3 className="text-3xl text-text-primary sm:text-4xl">{item.locality}</h3>
                         <div className="text-right">
-                            <p className="track-wide text-[0.55rem] text-text-tertiary">Typical asking rent</p>
+                            <p className="track-wide text-[0.55rem] text-text-tertiary">Typical asking rent, {RENT_DATE}</p>
                             <p className="mt-1 text-2xl font-light text-text-primary">
                                 {inr(item.avg_rent)}
                                 <span className="text-caption text-text-tertiary"> /month</span>
@@ -213,7 +214,7 @@ function HowWeRanked({ result }: { result: RecommendationResult }) {
                 rent, the platform's locality scores, your priorities and who is moving in. Amenity priorities compare
                 what OpenStreetMap maps around each locality with other mapped localities; a locality without mapped
                 data counts as average, never as empty. The match label summarises the engine's score: Strong match from
-                85, Good match from 70.
+                85, Good match from 70. {RENT_HISTORICAL}
                 {result.candidates !== null && ` ${result.candidates} localities were eligible for this search.`}
             </p>
             <p className="mt-3 font-medium text-text-primary">Not considered</p>

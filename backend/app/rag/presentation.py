@@ -3,9 +3,9 @@
 The composer's answer text is what the validator checks against the evidence,
 and it stays unchanged in the API (``answer``). This module only REFORMATS
 that validated text for display: a short summary, at most four bullets and an
-optional note, with the inline [E#]/[K#] markers moved out of the text into
+optional note (the first caveat, then the age of the rents), with the inline [E#]/[K#] markers moved out of the text into
 each part's citation list. It never adds words that carry facts; every
-bullet is a fragment of the validated answer (tests/unit/rag/test_presentation.py
+bullet and every sentence of the note is a fragment of the validated answer (tests/unit/rag/test_presentation.py
 checks this), so presentation cannot introduce an unsupported claim.
 
 Detail sections ("Figures:", a score breakdown, coverage counts) are left to
@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 MAX_BULLETS = 4
+RENT_PERIOD_LEAD = "Rents shown are"  # opens the composer's closing line on the age of the rents
 _MARKER = re.compile(r"\s*\[((?:E|K)\d+)\]")
 _BULLET = re.compile(r"^(?:[-•]\s+|#\d+\s)")
 _NOTE_PREFIXES = ("accessibility figures count", "coverage:", "note:", "figures count", "counts are what")
@@ -42,10 +43,14 @@ def present(answer: str) -> dict[str, Any]:
     summary: dict[str, Any] | None = None
     bullets: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
+    rent_period: dict[str, Any] | None = None
     skipped = 0
     in_detail = False
     for line in lines:
         low = _MARKER.sub("", line).strip().lower()
+        if line.startswith(RENT_PERIOD_LEAD):
+            rent_period = _part(line)
+            continue
         if low.startswith(_NOTE_PREFIXES):
             notes.append(_part(line))
             continue
@@ -77,10 +82,12 @@ def present(answer: str) -> dict[str, Any]:
         bullets.append(_part(line))
     if summary is None and bullets:
         summary = bullets.pop(0)
+    note = [p for p in (notes[0] if notes else None, rent_period) if p]
     more = max(0, len(bullets) - MAX_BULLETS) + skipped
     return {
         "summary": summary or {"text": "", "citations": []},
         "bullets": bullets[:MAX_BULLETS],
-        "note": notes[0] if notes else None,
+        "note": {"text": " ".join(p["text"] for p in note),
+                 "citations": list(dict.fromkeys(c for p in note for c in p["citations"]))} if note else None,
         "more": more,
     }

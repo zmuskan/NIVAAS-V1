@@ -639,6 +639,7 @@ class NivBotPipeline:
             if city_rent:
                 E.add_city_rent(ev, city_rent)
             E.add_knowledge(ev, hits)
+            E.add_rent_period(ev)
             sp["evidence_items"] = len(ev)
             sp["knowledge_items"] = len(hits)
         return plan

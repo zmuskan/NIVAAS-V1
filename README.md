@@ -53,7 +53,8 @@ change a number or a ranking, and a draft that fails validation is never served.
 
 ## Product tour
 
-The screenshots show the current interface running on production data, which is why amenities read "not yet mapped".
+The screenshots show this version's interface on a local copy of the data production holds, which is why amenities read
+"not yet mapped".
 
 ### 1. Find: five questions, one ranked shortlist
 
@@ -297,7 +298,7 @@ Design, evaluation and latency details are in [docs/05_RAG_ARCHITECTURE.md](docs
 
 | Data | Volume | Source | In production |
 |---|---|---|---|
-| Rental listings / properties | 500 / 460 | third-party dataset published June 2021, imported 2 August 2026 | yes |
+| Rental listings / properties | 500 / 460 | historical asking rents: Kaggle dataset of Makaan.com listings, published June 2021, imported 2 August 2026 | yes |
 | Locality names (registry) | 1,122 | listing addresses, ward data | yes |
 | Scored localities | 183 | localities with listings and computed features | yes |
 | Localities with a verified reference point | 103 of 183 | OpenStreetMap / Nominatim matches | yes, from a versioned file |
@@ -380,8 +381,8 @@ which is why deterministic mode is the default.
 
 | Suite | Command | Count | Covers |
 |---|---|---|---|
-| Backend unit + integration | `python -m pytest -q` | 888 passed, 1 skipped (2026-12-28) | NLU, validator, response contract, pipeline failure modes, engine golden outputs, ELT matching and normalisers; API, NivBot pipeline and regressions, score-formula reproduction, feature-pipeline order and rollback, migrations, write guards, PII redaction, zero-cost mode against the local database |
-| Frontend | `npm test` (Vitest + Testing Library) | 58 passed (2026-12-28) | pages, locality map, missing-value rendering, NivBot state, citations, follow-ups, error and retry |
+| Backend unit + integration | `python -m pytest -q` | 895 passed, 1 skipped (2026-12-28) | NLU, validator, response contract, pipeline failure modes, engine golden outputs, ELT matching and normalisers; API, NivBot pipeline and regressions, score-formula reproduction, feature-pipeline order and rollback, migrations, write guards, PII redaction, zero-cost mode against the local database |
+| Frontend | `npm test` (Vitest + Testing Library) | 63 passed (2026-12-28) | pages, locality map, Compare's loading states, the age of the rents, missing-value rendering, NivBot state, citations, follow-ups, error and retry |
 | Static checks | `npm run lint`, `npm run build` | – | ESLint with zero warnings allowed; strict TypeScript (`tsc -b`) and the production build. `npm run typecheck` on its own checks no files, because the root `tsconfig.json` lists none |
 | NivBot evaluation | `python -m eval.run_eval --provider none`, `python -m eval.run_holdout --provider none` | 53 + 35 turns | see [Evaluation](#evaluation) |
 | Latency | `python -m eval.benchmark --provider none --iterations 20` | 260 requests | per-stage and end-to-end latency |
@@ -484,8 +485,8 @@ docs/                   architecture, database, RAG, urban intelligence, deploym
 
 ## Limitations
 
-- **The rents are old.** The listing file was published in June 2021. The app currently shows the import date, August
-  2026, as the date of the listing data, which overstates how recent the rents are.
+- **The rents are old.** The listing file was published in June 2021. They are historical asking rents,
+  not current market prices, and the app and NivBot say so. August 2026 is only when NIVAAS imported them.
 - **Small listing sample.** There are 500 listings; only 26 of the 183 scored localities have 5 or more, and 89
   have one. Rent figures from fewer than 5 listings are marked as indicative.
 - **The NIVAAS score mostly reflects listing volume** (about 0.6 of its weight), because the family score is a
@@ -548,7 +549,8 @@ docs/                   architecture, database, RAG, urban intelligence, deploym
   which its author extracted from Makaan.com.
 - **Ward boundaries:** BBMP wards from KGIS, Government of Karnataka.
 - **Images:** the city images and the logo are AI-generated. They do not show real places in Bengaluru.
-- **Hero video:** composed and edited in Canva by Zaiba Muskan. The source of its two background shots is being verified.
+- **Hero video:** original footage, editing and composition by Zaiba Muskan, with animation added in Canva. It has no audio and is
+  not covered by the MIT licence.
 
 **Code licence:** original NIVAAS source code and documentation are under the [MIT licence](LICENSE). It does **not**
 cover the datasets, images, video, map tiles or other third-party material. For some of these, redistribution rights have

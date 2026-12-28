@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 
 import type { Highlight } from "@/lib/api";
 import { inr, localityPath } from "@/lib/format";
-import { ILLUSTRATIVE, photoFor } from "@/lib/photos";
+import { AI_IMAGE, ILLUSTRATIVE, photoFor } from "@/lib/photos";
+import { RENT_DATE } from "@/lib/rentData";
 
 export const NOT_MAPPED = "Amenity information not yet mapped for this locality.";
 
@@ -27,7 +28,7 @@ export function HighlightList({ highlights, measured, limit = 3 }: { highlights:
 }
 
 /**
- * A photographic locality card (Explore, and the results grid). The photograph is
+ * An illustrated locality card (Explore, and the results grid). The image is
  * decorative and labelled so; everything else is measured data or the engine's output.
  */
 export function LocalityCard({
@@ -62,6 +63,7 @@ export function LocalityCard({
                 />
                 <div className="veil absolute inset-0 opacity-80" />
                 {badge && <div className="absolute left-4 top-4">{badge}</div>}
+                <span className="absolute right-3 top-2 text-[0.65rem] text-white/80">{AI_IMAGE}</span>
                 <h3 className="absolute bottom-3 left-4 right-4 text-[1.35rem] leading-tight text-text-primary">
                     <Link to={localityPath(name)} className="after:absolute after:inset-0 hover:underline">
                         {name}
@@ -71,7 +73,7 @@ export function LocalityCard({
             <div className="flex flex-1 flex-col gap-4 p-5">
                 <p className="text-body-sm text-text-secondary">
                     Typical asking rent <span className="font-medium text-text-primary">{inr(rent)}</span>
-                    {rent !== null && <span className="text-text-tertiary"> a month</span>}
+                    {rent !== null && <span className="text-text-tertiary"> a month <span className="whitespace-nowrap">({RENT_DATE})</span></span>}
                     {rentNote && <span className="block text-caption font-normal text-text-tertiary">{rentNote}</span>}
                 </p>
                 {children}

@@ -151,7 +151,10 @@ export function Sources({ citations }: { citations: NivBotEvidence[] }) {
                                 )}
                                 <span className="block text-text-tertiary">
                                     {c.source_label}
-                                    {c.as_of ? `, as of ${c.as_of}` : ""}
+                                    {/* Only map data has a date of its own; for rents and scores this is the calculation date. */}
+                                    {c.as_of
+                                        ? `, ${c.source_label.startsWith("OpenStreetMap") ? "as of" : "calculated"} ${c.as_of}`
+                                        : ""}
                                 </span>
                             </span>
                         </li>

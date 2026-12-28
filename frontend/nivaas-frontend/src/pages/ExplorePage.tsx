@@ -9,7 +9,7 @@ import { NivBot } from "@/components/nivbot/NivBot";
 import { getLocalities, type LocalitySummary } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useCompareSelection } from "@/lib/useCompareSelection";
-import { ILLUSTRATIVE } from "@/lib/photos";
+import { RENT_DATE, RENT_HISTORICAL } from "@/lib/rentData";
 
 /** Cards shown before "Show more"; filters and sorting reset it. */
 const PAGE_SIZE = 24;
@@ -90,7 +90,7 @@ export default function ExplorePage() {
                 <p className="track-wide text-[0.6rem] text-brass-300">Explore</p>
                 <h1 className="mt-3 text-5xl text-text-primary sm:text-6xl">Bengaluru, neighbourhood by neighbourhood</h1>
                 <p className="mt-4 max-w-2xl text-body text-text-secondary">
-                    Browse every locality NIVAAS covers: typical asking rent from our listing sample and what's mapped
+                    Browse every locality NIVAAS covers: typical asking rent in our {RENT_DATE} listing sample and what's mapped
                     nearby in OpenStreetMap. Not sure where to start?{" "}
                     <Link to="/find" className="text-text-primary underline underline-offset-4">
                         Take the five-question journey
@@ -215,7 +215,7 @@ export default function ExplorePage() {
                             )}
                         </div>
                         <p className="mt-6 text-caption font-normal text-text-tertiary">
-                            {ILLUSTRATIVE}. Counts are of places mapped in OpenStreetMap and may not include every facility.
+                            {RENT_HISTORICAL} Images are AI-generated illustrations, not photographs of these localities. Counts are of places mapped in OpenStreetMap and may not include every facility.
                         </p>
                     </>
                 )}

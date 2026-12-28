@@ -1,13 +1,15 @@
 import { useRef, type ReactNode } from "react";
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 
+import { AI_IMAGE } from "@/lib/photos";
+
 export const EASE = [0.22, 1, 0.36, 1] as const;
 
 /**
  * A full-screen chapter of the journey, restored from the original
- * components/nivaas/Journey.tsx (b65e471): a photograph with a slow parallax and
+ * components/nivaas/Journey.tsx (b65e471): an image with a slow parallax and
  * scale, a darkening veil, an ember glow from below and the prompt floating over
- * it. With reduced motion the photograph and prompt are static.
+ * it. With reduced motion the image and prompt are static.
  */
 export function Chapter({ id, image, children, label }: { id: string; image: string; children: ReactNode; label: string }) {
     const ref = useRef<HTMLElement>(null);
@@ -36,8 +38,14 @@ export function Chapter({ id, image, children, label }: { id: string; image: str
             >
                 {children}
             </motion.div>
+            <ImageCaption />
         </section>
     );
+}
+
+/** Says what the full-screen image is; the image itself stays decorative. */
+export function ImageCaption() {
+    return <span className="absolute bottom-3 left-5 z-10 text-[0.65rem] text-white/80">{AI_IMAGE}</span>;
 }
 
 export function Prompt({ step, eyebrow, title, caption }: { step: string; eyebrow: string; title: string; caption?: string }) {

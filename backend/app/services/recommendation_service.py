@@ -47,6 +47,7 @@ from backend.app.repositories.recommendation_repository import RecommendationRep
 from backend.app.services.amenity_profile import AMENITY_PRIORITIES, AMENITY_PRIORITY_NOUN, AmenityIndex
 from backend.app.services.anchors import Anchor, haversine_m
 from backend.app.services.landmarks import find_landmark
+from backend.app.services.rent_data import DATASET_PUBLISHED
 from backend.app.schemas.locality_recommendation import (
     LocalityRecommendationListResponse,
     LocalityRecommendationResponse,
@@ -232,11 +233,11 @@ def explain(locality: str, avg_rent: float, min_budget: float, max_budget: float
             distance_m: float | None, destination_name: str | None) -> str:
     """One plain sentence on why this locality matches, from the same numbers as the score."""
     if min_budget <= avg_rent <= max_budget:
-        parts = [f"typical asking rent of about {_inr(avg_rent)} a month fits your budget"]
+        parts = [f"typical asking rent of about {_inr(avg_rent)} a month in the {DATASET_PUBLISHED} data fits your budget"]
     elif avg_rent < min_budget:
-        parts = [f"typical asking rent of about {_inr(avg_rent)} a month is below your range"]
+        parts = [f"typical asking rent of about {_inr(avg_rent)} a month in the {DATASET_PUBLISHED} data is below your range"]
     else:
-        parts = [f"typical asking rent of about {_inr(avg_rent)} a month is above your range"]
+        parts = [f"typical asking rent of about {_inr(avg_rent)} a month in the {DATASET_PUBLISHED} data is above your range"]
     if bonus and cluster:
         parts.append(f"it is in the {WORK_CLUSTER_LABELS[cluster]} work-area group")
     elif distance_m is not None and destination_name:
