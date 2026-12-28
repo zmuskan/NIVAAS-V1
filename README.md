@@ -27,7 +27,8 @@ and an assistant that cites its evidence and needs no language model.
 
 > [!NOTE]
 > The API runs on a free plan that sleeps when idle, so the first request can take around half a minute.
-> Production does not hold amenity data yet; see [Data sources and coverage](#data-sources-and-coverage).
+> Rents come from a dataset published in June 2021, so they are not current prices. Production does not hold amenity
+> data yet; see [Data sources and coverage](#data-sources-and-coverage).
 
 ## Overview
 
@@ -72,7 +73,8 @@ straight-line distances, which do not affect the ranking.
 ### 2. Explore: every scored neighbourhood
 
 All 183 scored localities as cards, with search, rent bands and sorting. Amenity filters appear only when amenity
-data is loaded. Photographs are illustrative and labelled so.
+data is loaded. The city images are AI-generated illustrations, not
+photographs of the localities.
 
 <img src="docs/images/screenshots/v3-explore.jpg" alt="Explore page: 183 neighbourhoods with search, rent bands and sorting" width="900">
 
@@ -295,7 +297,7 @@ Design, evaluation and latency details are in [docs/05_RAG_ARCHITECTURE.md](docs
 
 | Data | Volume | Source | In production |
 |---|---|---|---|
-| Rental listings / properties | 500 / 460 | scraped listing snapshot dated 2 August 2026 | yes |
+| Rental listings / properties | 500 / 460 | third-party dataset published June 2021, imported 2 August 2026 | yes |
 | Locality names (registry) | 1,122 | listing addresses, ward data | yes |
 | Scored localities | 183 | localities with listings and computed features | yes |
 | Localities with a verified reference point | 103 of 183 | OpenStreetMap / Nominatim matches | yes, from a versioned file |
@@ -482,6 +484,8 @@ docs/                   architecture, database, RAG, urban intelligence, deploym
 
 ## Limitations
 
+- **The rents are old.** The listing file was published in June 2021. The app currently shows the import date, August
+  2026, as the date of the listing data, which overstates how recent the rents are.
 - **Small listing sample.** There are 500 listings; only 26 of the 183 scored localities have 5 or more, and 89
   have one. Rent figures from fewer than 5 listings are marked as indicative.
 - **The NIVAAS score mostly reflects listing volume** (about 0.6 of its weight), because the family score is a
@@ -539,9 +543,14 @@ docs/                   architecture, database, RAG, urban intelligence, deploym
 - **Map tiles:** OpenStreetMap's standard tiles, used under its
   [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). The provider can be changed with
   `VITE_MAP_TILE_URL`. Maps are drawn with [Leaflet](https://leafletjs.com/).
+- **Rental listings:** from the Kaggle dataset
+  [House Rent Prices of Metropolitan Cities in India](https://www.kaggle.com/datasets/saisaathvik/house-rent-prices-of-metropolitan-cities-in-india),
+  which its author extracted from Makaan.com.
 - **Ward boundaries:** BBMP wards from KGIS, Government of Karnataka.
-- **Images:** the city photographs are illustrative and do not show the localities they appear beside.
-- **Code licence:** declared as MIT in [pyproject.toml](pyproject.toml); a `LICENSE` file has not been added yet. The
-  data keeps its own licences, as listed above.
+- **Images:** the city images and the logo are AI-generated. They do not show real places in Bengaluru.
+
+**Code licence:** original NIVAAS source code and documentation are under the [MIT licence](LICENSE). It does **not**
+cover the datasets, images, video, map tiles or other third-party material. For some of these, redistribution rights have
+not been established. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records what is known about each.
 
 Built by **Zaiba Muskan** · [GitHub](https://github.com/zmuskan) · [Repository](https://github.com/zmuskan/NIVAAS-V1)

@@ -7,6 +7,9 @@
   locality with no verified point gets a message and no map. Rental listings are never placed on the map.
 - README redesigned, with screenshots of the current interface. Corrected the local setup order (`.env` before Docker)
   and the Node.js version.
+- Added an MIT `LICENSE` for the original code and `THIRD_PARTY_NOTICES.md` for data and assets, which it excludes.
+- Documentation now states that the rental listings were published in June 2021 (August 2026 is the import date) and that
+  the city images are AI-generated.
 - Frontend: 58 tests passed. No backend, database or scoring change.
 
 ## v3 (released 2026-12-28, `6364933`)

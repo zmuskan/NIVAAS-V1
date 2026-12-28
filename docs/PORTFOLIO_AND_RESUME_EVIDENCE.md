@@ -7,7 +7,7 @@ Last verified: 2026-12-16.
 
 ## 1. Summary
 
-NIVAAS is a Bengaluru locality intelligence and recommendation platform. It turns scraped rental listings and
+NIVAAS is a Bengaluru locality intelligence and recommendation platform. It turns a third-party rental listing dataset (published June 2021) and
 OpenStreetMap amenity data into per-locality features and scores, ranks localities for a user's budget,
 lifestyle, priority and workplace with a deterministic recommendation engine, and answers questions through
 NivBot, a conversational layer that only states figures it retrieved from the database or the methodology
@@ -22,7 +22,7 @@ NivBot are two ways to reach them.
 ```mermaid
 flowchart TD
     subgraph Data["Ingestion and features (manual runs)"]
-        A[Rental listing scrape<br/>raw.raw_listing] --> B[ELT: normalise, dedupe<br/>core.listing / core.property]
+        A[Rental listing dataset<br/>raw.raw_listing] --> B[ELT: normalise, dedupe<br/>core.listing / core.property]
         C[OpenStreetMap via Overpass<br/>11 amenity categories] --> D[core.amenity + locality anchors<br/>PostGIS distances and counts]
         B --> E[Feature engineering<br/>feature_store.locality_feature]
         D --> E
@@ -55,7 +55,7 @@ flowchart TD
 
 | layer | what it does | where |
 |---|---|---|
-| Ingestion (ELT) | Loads the rental scrape into `raw`, normalises and deduplicates into `core`; OSM amenities via Overpass; locality anchors via Nominatim. Every run is manual. | `elt/`, `db/build_local.py` |
+| Ingestion (ELT) | Loads the rental dataset into `raw`, normalises and deduplicates into `core`; OSM amenities via Overpass; locality anchors via Nominatim. Every run is manual. | `elt/`, `db/build_local.py` |
 | Feature engineering | Rent, inventory, density, student, family and final scores; 17 accessibility features computed with PostGIS. The listing-derived stages run in a declared dependency order, in one transaction that ends with a consistency check; running one stage also refreshes everything derived from it, and any failure rolls the whole refresh back. | `backend/app/feature_engineering/pipeline.py`, `elt/features/` |
 | Locality intelligence | Stored per-locality features (`feature_store`), registry of 1,122 names, accessibility status per locality. | `db/schema/` |
 | Recommendation engine | Candidates within budget, then a weighted match score. Deterministic, golden-tested. | `backend/app/services/recommendation_service.py` |
@@ -100,7 +100,7 @@ semantic caching. (A Gemini client exists in `llm.py` but has never been run: th
 | Locality registry names | 1,122 |
 | Scored localities (`final_score`) | 183 |
 | Localities with ≥ 5 listings | 26 |
-| Rental listings / properties | 500 / 460, from one scrape of 23,540 raw rows on 2 Aug 2026 |
+| Rental listings / properties | 500 / 460, from a Kaggle file of 23,540 rows published June 2021 and imported on 2 Aug 2026 (see THIRD_PARTY_NOTICES.md) |
 | Property coordinates | none in the source; stored as NULL since migration 007 (the old load wrote a `(0, 0)` placeholder) |
 | OSM amenities | 20,779 in 11 categories, ingested 12 Dec 2026 |
 | Feature values / feature names | 3,891 / 29 (1,695 of them accessibility values) |
