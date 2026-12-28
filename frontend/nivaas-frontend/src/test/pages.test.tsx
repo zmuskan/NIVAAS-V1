@@ -420,6 +420,53 @@ describe("Locality", () => {
         expect(within(methods).getByText("1.2 km")).toBeTruthy();
     });
 
+    const point = { lat: 12.911623, lon: 77.638862, confidence: "high", source: "OpenStreetMap/Nominatim", matched_name: "HSR Layout" };
+    const hsr = () => detail({ name: "Hsr Layout", location: point, amenity_measured: false });
+    const markers = (map: HTMLElement) => map.querySelectorAll(".leaflet-marker-icon");
+
+    it("maps the verified reference point even when no amenities are loaded, and draws nothing else", async () => {
+        mockFetch({
+            "/localities/Hsr%20Layout/amenities": () => ({ ...unavailable, locality: "Hsr Layout", anchor: point, unavailable_reason: "Mapped amenity data has not been loaded into NIVAAS yet." }),
+            "/localities/": hsr,
+            "/data/freshness": () => ({ sources: [] }),
+        });
+        renderAt("/locality/hsr-layout");
+        const map = await screen.findByRole("region", { name: "Map of Hsr Layout" });
+        expect(within(map).getByText("Locality reference point")).toBeTruthy();
+        expect(markers(map)).toHaveLength(1);
+        expect(map.querySelectorAll(".leaflet-overlay-pane path")).toHaveLength(1); // the distance ring only: no amenity or listing markers
+        expect(within(map).getByRole("button", { name: "Zoom in" })).toBeTruthy();
+        expect(within(map).getByRole("link", { name: "OpenStreetMap" }).getAttribute("href")).toBe("https://www.openstreetmap.org/copyright");
+        expect(screen.getByRole("link", { name: "Open in OpenStreetMap" }).getAttribute("href")).toContain("mlat=12.911623&mlon=77.638862");
+        expect(await screen.findByText("Mapped amenity data has not been loaded into NIVAAS yet.")).toBeTruthy();
+        expect(screen.queryByRole("group", { name: "Amenity categories" })).toBeNull();
+    });
+
+    it("adds real amenities to the same map when they are available", async () => {
+        const items = [{ name: "Cafe One", kind: "cafe", lat: 12.912, lon: 77.639, distance_m: 60, osm: "node/1" }];
+        mockFetch({
+            "/localities/Hsr%20Layout/amenities": () => ({ ...unavailable, locality: "Hsr Layout", anchor: point, available: true, unavailable_reason: null, amenity_measured: true,
+                categories: [{ key: "food", label: "Food", noun: "food places", count_within_radius: 1, items }] }),
+            "/localities/": hsr,
+            "/data/freshness": () => ({ sources: [] }),
+        });
+        renderAt("/locality/hsr-layout");
+        fireEvent.click(await screen.findByRole("button", { name: "Food (1)" }));
+        const map = screen.getByTestId("locality-map");
+        expect(map.querySelectorAll(".leaflet-overlay-pane path")).toHaveLength(1);
+        fireEvent.click(screen.getByRole("button", { name: "Food (1)" }));
+        expect(map.querySelectorAll(".leaflet-overlay-pane path")).toHaveLength(2);
+        expect(screen.getByText("Cafe One")).toBeTruthy();
+    });
+
+    it("draws no map, and asks for no nearby places, without a verified point", async () => {
+        const fetch = mockFetch({ "/localities/": () => detail({ name: "Alpha", location: null }), "/data/freshness": () => ({ sources: [] }) });
+        renderAt("/locality/alpha");
+        expect(await screen.findByText("A map is not available for Alpha.")).toBeTruthy();
+        expect(screen.queryByTestId("locality-map")).toBeNull();
+        expect(fetch.mock.calls.some(([url]) => String(url).includes("/amenities"))).toBe(false);
+    });
+
     it("builds the expanded-weight note from the backend's expansion", async () => {
         mockFetch({
             "/localities/": () =>

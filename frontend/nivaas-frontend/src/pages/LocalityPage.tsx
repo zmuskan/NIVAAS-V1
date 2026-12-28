@@ -114,9 +114,13 @@ function LocalityView({ locality: l }: { locality: LocalityDetail }) {
 
                 <Section
                     title="On the map"
-                    note="Real places mapped in OpenStreetMap around the locality's reference point. Distances are straight-line, not walking or travel distance."
+                    note={
+                        l.location
+                            ? "Centred on the locality's verified reference point. Rental listings are not placed on the map, because the listing data has no verified coordinates."
+                            : undefined
+                    }
                 >
-                    <AmenityMap name={l.name} />
+                    <AmenityMap name={l.name} location={l.location} />
                     {l.location && (
                         <p className="mt-4 text-caption font-normal text-text-tertiary">
                             Reference point: OpenStreetMap match “{l.location.matched_name}” ({l.location.confidence} confidence

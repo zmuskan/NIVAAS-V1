@@ -1,17 +1,11 @@
-import "leaflet/dist/leaflet.css";
-
 import { useState } from "react";
-import { Circle, CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from "react-leaflet";
+import { CircleMarker, Popup } from "react-leaflet";
 
-import { Loading, ErrorMessage } from "@/components/Status";
-import { getNearbyAmenities, type NearbyAmenities } from "@/lib/api";
+import { AreaMap } from "@/components/AreaMap";
+import { ErrorMessage, Loading } from "@/components/Status";
+import { getNearbyAmenities, type LocalityDetail, type NearbyAmenities } from "@/lib/api";
 import { distance } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
-
-const TILE_URL = import.meta.env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ATTRIBUTION =
-    import.meta.env.VITE_MAP_ATTRIBUTION ||
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 /** One colour per category, so markers are never a single generic pin. */
 const CATEGORY_COLOURS: Record<string, string> = {
@@ -26,30 +20,35 @@ const CATEGORY_COLOURS: Record<string, string> = {
 };
 const RADII = [500, 1000, 2000] as const;
 
-/**
- * The locality's verified reference point and the real mapped amenities around it
- * (GET /localities/{name}/amenities). Category toggles, a radius choice and a list
- * sorted by straight-line distance. When the data is unavailable the reason is
- * shown instead of an empty map that would look like "nothing here".
- */
-export function AmenityMap({ name }: { name: string }) {
-    const [radius, setRadius] = useState<number>(1000);
-    const data = useApi((signal) => getNearbyAmenities(name, radius, signal), `${name}|${radius}`);
-    const [hidden, setHidden] = useState<Set<string>>(new Set());
+type Point = NonNullable<LocalityDetail["location"]>;
 
-    if (data.loading && !data.data) return <Loading label="Loading nearby places" />;
-    if (data.error) return <ErrorMessage error={data.error} onRetry={data.retry} />;
-    const d = data.data;
-    if (!d) return null;
-    if (!d.available || !d.anchor) {
+/**
+ * The locality on an OpenStreetMap basemap, plus the real mapped amenities around it when
+ * they are loaded (GET /localities/{name}/amenities). The map needs only the verified
+ * reference point, so it stays when amenities are missing or fail to load, and the reason is
+ * given below it. Without a verified point there is no map: coordinates are never guessed.
+ */
+export function AmenityMap({ name, location }: { name: string; location: Point | null }) {
+    if (!location) {
         return (
             <div className="rounded-2xl border border-line-dark bg-ink-raised/60 p-6 text-body-sm text-text-secondary">
-                <p className="text-text-primary">Nearby places are not available for {d.locality}.</p>
-                <p className="mt-2">{d.unavailable_reason}</p>
+                <p className="text-text-primary">A map is not available for {name}.</p>
+                <p className="mt-2">
+                    NIVAAS has no verified map location for this locality yet, so it is not placed on a map rather than
+                    shown in a guessed position. Nearby places cannot be shown either.
+                </p>
                 <p className="mt-2 text-text-tertiary">This does not mean the area has no amenities.</p>
             </div>
         );
     }
+    return <LocatedMap name={name} location={location} />;
+}
+
+function LocatedMap({ name, location }: { name: string; location: Point }) {
+    const [radius, setRadius] = useState<number>(1000);
+    const data = useApi((signal) => getNearbyAmenities(name, radius, signal), `${name}|${radius}`);
+    const [hidden, setHidden] = useState<Set<string>>(new Set());
+    const d = data.data?.available ? data.data : null;
     const toggle = (key: string) =>
         setHidden((h) => {
             const next = new Set(h);
@@ -57,65 +56,72 @@ export function AmenityMap({ name }: { name: string }) {
             else next.add(key);
             return next;
         });
-    const shown = d.categories.filter((c) => !hidden.has(c.key));
-    const center: [number, number] = [d.anchor.lat, d.anchor.lon];
+    const shown = d ? d.categories.filter((c) => !hidden.has(c.key)) : [];
 
     return (
         <div>
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Amenity categories">
-                {d.categories.map((c) => (
-                    <button
-                        key={c.key}
-                        type="button"
-                        aria-pressed={!hidden.has(c.key)}
-                        onClick={() => toggle(c.key)}
-                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-caption font-normal transition-colors ${
-                            hidden.has(c.key) ? "border-line-dark text-text-tertiary" : "border-white/20 text-text-primary"
-                        }`}
-                    >
-                        <span aria-hidden className="size-2.5 rounded-full" style={{ background: CATEGORY_COLOURS[c.key] }} />
-                        {c.label} ({c.count_within_radius})
-                    </button>
-                ))}
-                <label className="ml-auto flex items-center gap-2 text-caption font-normal text-text-secondary">
-                    Within
-                    <select value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="field w-auto py-1">
-                        {RADII.map((r) => (
-                            <option key={r} value={r}>
-                                {distance(r)}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
-            <div className="mt-4 h-96 overflow-hidden rounded-2xl border border-line-dark" data-testid="amenity-map">
-                <MapContainer key={`${center.join(",")}|${radius}`} center={center} zoom={radius > 1000 ? 14 : radius > 500 ? 15 : 16} scrollWheelZoom={false} className="h-full w-full">
-                    <TileLayer attribution={ATTRIBUTION} url={TILE_URL} />
-                    <Circle center={center} radius={radius} pathOptions={{ color: "#6FC5A0", weight: 1, fillOpacity: 0.05 }} />
-                    <CircleMarker center={center} radius={8} pathOptions={{ color: "#fff", fillColor: "#1F7A5C", fillOpacity: 1, weight: 2 }}>
-                        <Tooltip>{d.locality}: reference point used for distances</Tooltip>
-                    </CircleMarker>
-                    {shown.flatMap((c) =>
-                        c.items.map((i) => (
-                            <CircleMarker
-                                key={`${c.key}-${i.lat}-${i.lon}-${i.name ?? ""}`}
-                                center={[i.lat, i.lon]}
-                                radius={5}
-                                pathOptions={{ color: CATEGORY_COLOURS[c.key], fillColor: CATEGORY_COLOURS[c.key], fillOpacity: 0.85, weight: 1 }}
-                            >
-                                <Popup>
-                                    {i.name ?? `Unnamed ${i.kind}`} · {i.kind} · {distance(i.distance_m)} away (straight line)
-                                </Popup>
-                            </CircleMarker>
-                        )),
-                    )}
-                </MapContainer>
-            </div>
-            <p className="mt-2 text-caption font-normal text-text-tertiary">
-                {d.note} Map shows up to 12 nearest per category; counts in the buttons are all mapped within{" "}
-                {distance(d.radius_m)}. {d.attribution}.
-            </p>
-            <NearbyList data={d} hidden={hidden} />
+            {d && (
+                <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Amenity categories">
+                    {d.categories.map((c) => (
+                        <button
+                            key={c.key}
+                            type="button"
+                            aria-pressed={!hidden.has(c.key)}
+                            onClick={() => toggle(c.key)}
+                            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-caption font-normal transition-colors ${
+                                hidden.has(c.key) ? "border-line-dark text-text-tertiary" : "border-white/20 text-text-primary"
+                            }`}
+                        >
+                            <span aria-hidden className="size-2.5 rounded-full" style={{ background: CATEGORY_COLOURS[c.key] }} />
+                            {c.label} ({c.count_within_radius})
+                        </button>
+                    ))}
+                    <label className="ml-auto flex items-center gap-2 text-caption font-normal text-text-secondary">
+                        Within
+                        <select value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="field w-auto py-1">
+                            {RADII.map((r) => (
+                                <option key={r} value={r}>
+                                    {distance(r)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                </div>
+            )}
+            <AreaMap lat={location.lat} lon={location.lon} name={name} radius={radius}>
+                {shown.flatMap((c) =>
+                    c.items.map((i) => (
+                        <CircleMarker
+                            key={`${c.key}-${i.lat}-${i.lon}-${i.name ?? ""}`}
+                            center={[i.lat, i.lon]}
+                            radius={5}
+                            pathOptions={{ color: CATEGORY_COLOURS[c.key], fillColor: CATEGORY_COLOURS[c.key], fillOpacity: 0.85, weight: 1 }}
+                        >
+                            <Popup>
+                                {i.name ?? `Unnamed ${i.kind}`} · {i.kind} · {distance(i.distance_m)} away (straight line)
+                            </Popup>
+                        </CircleMarker>
+                    )),
+                )}
+            </AreaMap>
+            {data.loading && !data.data && <Loading label="Loading nearby places" />}
+            {data.error && <ErrorMessage error={data.error} onRetry={data.retry} />}
+            {data.data && !d && (
+                <div className="mt-4 rounded-2xl border border-line-dark bg-ink-raised/60 p-5 text-body-sm text-text-secondary">
+                    <p className="text-text-primary">Nearby places are not shown on this map.</p>
+                    <p className="mt-2">{data.data.unavailable_reason}</p>
+                    <p className="mt-2 text-text-tertiary">This does not mean the area has no amenities.</p>
+                </div>
+            )}
+            {d && (
+                <>
+                    <p className="mt-2 text-caption font-normal text-text-tertiary">
+                        {d.note} Map shows up to 12 nearest per category; counts in the buttons are all mapped within{" "}
+                        {distance(d.radius_m)}. {d.attribution}.
+                    </p>
+                    <NearbyList data={d} hidden={hidden} />
+                </>
+            )}
         </div>
     );
 }
